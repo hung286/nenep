@@ -10,13 +10,13 @@ window.GLOBAL_CONFIG = {
   // Đường dẫn Google Apps Script Web App Endpoint chính thức toàn hệ thống
   DEFAULT_GAS_ENDPOINT: OFFICIAL_GAS_ENDPOINT,
   CONFIG_FILE_URL: 'config.json',
-  VERSION: '2.3.0_GAS_STANDARD'
+  VERSION: '2.4.0_GAS_STANDARD'
 };
 
 // Tự động dọn dẹp triệt để cache cũ và link kvdb.io ngay khi tải trang trên mọi thiết bị (điện thoại, máy tính)
 (function purgeLegacyCacheEarly() {
   try {
-    const CURRENT_STORAGE_VER = '2.3.0_GAS_STANDARD';
+    const CURRENT_STORAGE_VER = '2.4.0_GAS_STANDARD';
     if (typeof localStorage !== 'undefined') {
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
@@ -32,6 +32,10 @@ window.GLOBAL_CONFIG = {
         localStorage.removeItem('dshs_cloud_url');
       }
       if (localStorage.getItem('dshs_storage_version') !== CURRENT_STORAGE_VER) {
+        localStorage.removeItem('dshs_emulation_weeks');
+        localStorage.removeItem('dshs_locked_weeks');
+        localStorage.removeItem('dshs_bonus_points');
+        localStorage.removeItem('dshs_weekly_notes');
         localStorage.removeItem('dshs_cloud_url');
         localStorage.removeItem('dshs_cloud_url_updated_at');
         localStorage.setItem('dshs_storage_version', CURRENT_STORAGE_VER);
@@ -8064,7 +8068,7 @@ class DisciplineApp {
 
   purgeObsoleteCache() {
     try {
-      const CURRENT_STORAGE_VER = '2.3.0_GAS_STANDARD';
+      const CURRENT_STORAGE_VER = '2.4.0_GAS_STANDARD';
       if (typeof localStorage === 'undefined') return;
 
       const savedVer = localStorage.getItem('dshs_storage_version');
@@ -8093,10 +8097,14 @@ class DisciplineApp {
       }
       localStorage.setItem('dshs_cloud_url', OFFICIAL_GAS_ENDPOINT);
 
-      // 3. Nếu phiên bản lưu trữ chưa được nâng cấp lên 2.3.0_GAS_STANDARD:
-      // Buộc xóa sạch dshs_cloud_url cũ để ép dùng Endpoint chuẩn
+      // 3. Nếu phiên bản lưu trữ chưa được nâng cấp lên 2.4.0_GAS_STANDARD:
+      // Tự động làm mới cache thi đua để nhận đủ 12 tuần chính thức từ file mẫu
       if (savedVer !== CURRENT_STORAGE_VER) {
         console.log('🔄 Nâng cấp bộ nhớ đệm hệ thống lên phiên bản:', CURRENT_STORAGE_VER);
+        localStorage.removeItem('dshs_emulation_weeks');
+        localStorage.removeItem('dshs_locked_weeks');
+        localStorage.removeItem('dshs_bonus_points');
+        localStorage.removeItem('dshs_weekly_notes');
         localStorage.removeItem('dshs_cloud_url_updated_at');
         localStorage.setItem('dshs_storage_version', CURRENT_STORAGE_VER);
       }
@@ -8553,6 +8561,14 @@ class DisciplineApp {
 
       // 3. Cập nhật Bảng thi đua nếu có từ Cloud
       if (cloudEmulationWeeks && typeof cloudEmulationWeeks === 'object' && Object.keys(cloudEmulationWeeks).length > 0) {
+        // Luôn bảo đảm nạp đầy đủ các tuần niêm phong chính thức từ DEFAULT_LOCKED_WEEKS
+        if (window.DEFAULT_LOCKED_WEEKS) {
+          Object.keys(window.DEFAULT_LOCKED_WEEKS).forEach(w => {
+            if (!cloudEmulationWeeks[w] || window.DEFAULT_LOCKED_WEEKS[w].locked) {
+              cloudEmulationWeeks[w] = JSON.parse(JSON.stringify(window.DEFAULT_LOCKED_WEEKS[w]));
+            }
+          });
+        }
         if (JSON.stringify(this.emulationWeeks) !== JSON.stringify(cloudEmulationWeeks)) {
           this.emulationWeeks = cloudEmulationWeeks;
           localStorage.setItem('dshs_emulation_weeks', JSON.stringify(this.emulationWeeks));
