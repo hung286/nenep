@@ -700,7 +700,24 @@
     <!-- ================================================================ -->
     <div id="tab-emulation" class="tab-content hidden space-y-6">
       
-      <!-- Top Bar: Select Week, Lock Status & Actions -->
+      <!-- Sheet Navigation Tabs (Mô hình nhiều Sheet giống Excel) -->
+      <div class="flex items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-2xs">
+        <button type="button" id="btn-sheet-weekly" onclick="window.app.switchEmulationSheet('weekly')"
+                class="emulation-sheet-tab active flex items-center gap-2 px-4 py-2.5 rounded-xl font-extrabold text-xs transition shadow-xs cursor-pointer bg-blue-600 text-white">
+          <i data-lucide="calendar" class="w-4 h-4"></i>
+          <span>Thi Đua Từng Tuần (Tuần 1 - 35)</span>
+        </button>
+        <button type="button" id="btn-sheet-period" onclick="window.app.switchEmulationSheet('period')"
+                class="emulation-sheet-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-extrabold text-xs transition cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200">
+          <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i>
+          <span>🏆 Tổng Hợp Đợt Thi Đua (Nhiều Tuần)</span>
+        </button>
+      </div>
+
+      <!-- CONTAINER 1: SHEET THI ĐUA TỪNG TUẦN -->
+      <div id="container-emulation-weekly" class="space-y-6">
+        
+        <!-- Top Bar: Select Week, Lock Status & Actions -->
       <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-2">
@@ -1012,6 +1029,187 @@
         </div>
 
       </div>
+      <!-- HẾT CONTAINER 1: SHEET THI ĐUA TỪNG TUẦN -->
+      </div>
+
+      <!-- CONTAINER 2: SHEET TỔNG HỢP ĐỢT THI ĐUA (NHIỀU TUẦN) -->
+      <div id="container-emulation-period" class="hidden space-y-6">
+        
+        <!-- Top Bar: Period Controls -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-700">Tên đợt:</span>
+              <input type="text" id="period-emulation-name" value="Đợt Thi Đua 20/11"
+                     class="text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-48 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                     placeholder="VD: Đợt 20/11, Học kỳ 1...">
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-700">Từ tuần:</span>
+              <select id="period-from-week" class="text-xs font-bold bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-700">Đến tuần:</span>
+              <select id="period-to-week" class="text-xs font-bold bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+              </select>
+            </div>
+
+            <button type="button" id="btn-run-period-summary" onclick="window.app.calculateAndRenderPeriodEmulation()"
+                    class="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-xs cursor-pointer">
+              <i data-lucide="calculator" class="w-3.5 h-3.5"></i>
+              <span>Tổng Hợp Số Liệu</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button type="button" id="btn-copy-period-markdown" onclick="window.app.copyPeriodEmulationMarkdown()"
+                    class="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg transition cursor-pointer">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy Markdown</span>
+            </button>
+
+            <button type="button" id="btn-export-period-excel" onclick="window.app.exportPeriodEmulationExcel()"
+                    class="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition shadow-xs cursor-pointer">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+              <span>Xuất Báo Cáo Đợt (.xlsx)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Period Header Banner -->
+        <div class="bg-gradient-to-r from-indigo-900 via-blue-900 to-slate-900 rounded-2xl p-5 text-white shadow-md relative overflow-hidden">
+          <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-300">
+                <span>TRƯỜNG THPT SỐ 1 LÊ HỒNG PHONG</span>
+                <span>•</span>
+                <span>BAN NỀN NẾP & THI ĐUA</span>
+              </div>
+              <h2 id="period-banner-title" class="text-xl md:text-2xl font-extrabold tracking-tight mt-1 text-white">
+                BẢNG TỔNG HỢP THI ĐUA ĐỢT 20/11
+              </h2>
+              <p id="period-banner-dates" class="text-xs md:text-sm text-blue-200 font-medium mt-1">
+                Tổng hợp số liệu từ Tuần 01 đến Tuần 08 (Cộng dồn số giờ, trung bình học tập & nề nếp)
+              </p>
+            </div>
+            
+            <div class="text-xs max-w-md bg-white/10 backdrop-blur-md rounded-xl p-3 border border-white/15 text-slate-200">
+              <p class="font-bold text-amber-300 flex items-center gap-1.5">
+                <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                <span>Quy tắc tính Bảng Tổng hợp Đợt:</span>
+              </p>
+              <p class="mt-1 leading-relaxed text-[11px] text-slate-300">
+                • <strong>Số giờ & Vắng:</strong> Cộng tổng dồn từ tuần bắt đầu đến tuần kết thúc.<br>
+                • <strong>Đ.TB Học tập:</strong> Trung bình cộng điểm TB học tập của các tuần.<br>
+                • <strong>Đ.TB 15':</strong> Trung bình cộng điểm nề nếp của các tuần.<br>
+                • <strong>Điểm TB Nền nếp:</strong> Điểm TB 15' + Điểm cộng (thay thế ô điểm trừ).<br>
+                • <strong>Điểm TB Chung:</strong> Trung bình cộng điểm học tập và nề nếp: (TB Học tập + TB Nền nếp) / 2.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Period Official Emulation Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+                <i data-lucide="award" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h3 class="font-extrabold text-slate-900 text-sm" id="period-table-title">BẢNG TỔNG HỢP THI ĐUA 29 LỚP TOÀN ĐỢT</h3>
+                <p class="text-[11px] text-slate-500">Cộng dồn giờ học, trung bình cộng điểm học tập, trung bình nề nếp và cộng thưởng</p>
+              </div>
+            </div>
+
+            <span id="period-weeks-count-badge" class="px-3 py-1 bg-blue-100 text-blue-800 text-xs font-extrabold rounded-full border border-blue-200">
+              Tổng hợp 8 tuần
+            </span>
+          </div>
+
+          <div class="overflow-x-auto relative">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-100/90 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                  <th rowspan="2" class="p-2.5 text-center border-r border-slate-200 w-10">TT</th>
+                  <th rowspan="2" class="p-2.5 text-center border-r border-slate-200 w-16 bg-slate-200/50">Lớp</th>
+                  <th rowspan="2" class="p-2.5 text-left border-r border-slate-200 min-w-[140px]">GVCN</th>
+                  
+                  <th colspan="8" class="p-2 text-center bg-indigo-50 text-indigo-900 border-r border-indigo-100 font-extrabold">HỌC TẬP (Tổng giờ & Điểm TB)</th>
+                  <th colspan="4" class="p-2 text-center bg-rose-50 text-rose-900 border-r border-rose-100 font-extrabold">NỀ NẾP (TB 15' & Điểm cộng)</th>
+                  <th colspan="2" class="p-2 text-center bg-slate-100 text-slate-800 border-r border-slate-200 font-extrabold">HS VẮNG</th>
+                  <th colspan="3" class="p-2 text-center bg-emerald-50 text-emerald-950 font-extrabold">TỔNG HỢP CHUNG</th>
+                </tr>
+
+                <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-[10px]">
+                  <th class="p-2 text-center border-r border-slate-200 bg-blue-50/40">SHL</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">Tốt</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">A</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">B</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">C</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">D</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-indigo-100/60 font-bold text-indigo-900">Tổng</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-indigo-100/80 font-extrabold text-indigo-950">Đ.TB</th>
+
+                  <th class="p-2 text-center border-r border-slate-100 bg-rose-50/30">15' (TB)</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-amber-50 text-amber-700 font-bold">Điểm Cộng</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-rose-100/60 font-extrabold text-rose-950">TB NN</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-rose-100/40 font-bold text-rose-900">Vị Thứ</th>
+
+                  <th class="p-2 text-center border-r border-slate-100 bg-slate-100/50 font-bold">Tổng</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-slate-100 font-bold">Vị Thứ</th>
+
+                  <th class="p-2 text-center border-r border-slate-100 bg-emerald-100/80 font-black text-emerald-950 text-xs">TB Chung</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-emerald-50 text-emerald-900 font-extrabold">Xếp Loại</th>
+                  <th class="p-2 text-center bg-emerald-100 font-black text-emerald-950 text-xs">Hạng Đợt</th>
+                </tr>
+              </thead>
+              <tbody id="period-emulation-table-body">
+                <!-- Dynamically filled with 29 classes aggregated data -->
+              </tbody>
+              <tfoot id="period-emulation-table-foot" class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-300">
+                <!-- Sum row -->
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- Summary & Notes for Period -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="file-text" class="w-4 h-4 text-blue-600"></i>
+            <span>Ghi Chú Điểm Thưởng & Thống Kê Toàn Đợt</span>
+          </h4>
+
+          <div id="period-notes-content" class="text-xs text-slate-700 space-y-2">
+            <!-- Dynamically populated bonus reasons -->
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+              <span class="text-[11px] text-slate-500 block">Tổng tiết toàn trường:</span>
+              <strong id="period-stat-total-lessons" class="text-base text-indigo-900">--</strong>
+            </div>
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+              <span class="text-[11px] text-slate-500 block">Tổng lượt vắng:</span>
+              <strong id="period-stat-total-absences" class="text-base text-rose-700">--</strong>
+            </div>
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+              <span class="text-[11px] text-slate-500 block">Lớp Xuất sắc:</span>
+              <strong id="period-stat-count-xs" class="text-base text-emerald-700">--</strong>
+            </div>
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+              <span class="text-[11px] text-slate-500 block">Lớp Giỏi:</span>
+              <strong id="period-stat-count-gioi" class="text-base text-blue-700">--</strong>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <!-- HẾT CONTAINER 2: SHEET TỔNG HỢP ĐỢT THI ĐUA -->
 
     </div>
 

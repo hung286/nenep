@@ -266,13 +266,12 @@ class DisciplineApp {
       }
     }
 
-    // 2. Cập nhật lại giao diện Bảng thi đua nếu đang hiển thị
-    const emuSelect = document.getElementById('emulation-select-week');
-    if (emuSelect && emuSelect.value) {
+    // 2. Cập nhật lại giao diện Bảng thi đua nếu đang hiển thị trên Tab Thi Đua
+    if (this.activeTab === 'tab-emulation') {
       this.renderEmulationTable();
     }
 
-    this.pushToCloud(true);
+    this.debouncedPushToCloud(true);
   }
 
   syncViolationWithEmulation(weekNum, className = null) {
@@ -666,6 +665,7 @@ class DisciplineApp {
     this.setupPasswordAuth();
     this.updateBadges();
     this.populateDropdowns();
+    this.initPeriodEmulationControls();
 
     // Render các bảng
     this.renderLogsTable();
@@ -2354,7 +2354,7 @@ class DisciplineApp {
       const w = rec.week || this.calculateWeek(rec.date);
       const c = rec.class_name;
       this.violations.unshift({
-        id: Date.now() + Math.random(),
+        id: `${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
         week: w,
         date: rec.date || now.toISOString().split('T')[0],
         time: timeStr,
@@ -2900,7 +2900,7 @@ class DisciplineApp {
           const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
           this.violations.unshift({
-            id: Date.now(),
+            id: `${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
             week,
             date: dateVal,
             time: timeStr,
@@ -2934,7 +2934,9 @@ class DisciplineApp {
           if (ruleSelect) ruleSelect.value = '';
 
           this.renderLogsTable();
-          this.renderEmulationTable();
+          if (this.activeTab === 'tab-emulation') {
+            this.renderEmulationTable();
+          }
           const toastMsg = isCollective ? `Đã ghi nhận vi phạm tập thể lớp ${className}!` : `Đã ghi nhận vi phạm: ${name} - ${className}!`;
           this.showToast(toastMsg, 'success');
         });
@@ -4075,6 +4077,7 @@ class DisciplineApp {
                  data-class="${r.className}" data-field="${field}"
                  oninput="window.app.handleInlineEmulationChange(${selectedWeek}, '${r.className}', '${field}', this.value)"
                  onchange="window.app.handleInlineEmulationChange(${selectedWeek}, '${r.className}', '${field}', this.value)"
+                 onblur="window.app.handleInlineEmulationChange(${selectedWeek}, '${r.className}', '${field}', this.value)"
                  onkeydown="window.app.handleInlineTableKeydown(event, this)"
                  class="table-num-input">
         `;
@@ -4357,8 +4360,15 @@ class DisciplineApp {
     if (!this.emulationWeeks[w]) {
       this.emulationWeeks[w] = this.createDefaultWeekData(w);
     }
+    if (!this.emulationWeeks[w].classes) {
+      this.emulationWeeks[w].classes = {};
+    }
     if (!this.emulationWeeks[w].classes[className]) {
-      return;
+      this.emulationWeeks[w].classes[className] = {
+        className: className,
+        shl: 0, tot: 0, gioA: 27, gioB: 0, gioC: 0, gioD: 0,
+        diem15: 10, hsVang: 0, diemTru: 0, bonus: 0
+      };
     }
 
     const numVal = parseFloat(value) || 0;
@@ -4376,6 +4386,557 @@ class DisciplineApp {
       this.renderEmulationTable();
     }
     this.updateCharts();
+  }
+
+  // ==================== SHEET TỔNG HỢP ĐỢT THI ĐUA (MULTI-WEEK PERIOD) ====================
+
+  switchEmulationSheet(sheetType) {
+    const weeklyContainer = document.getElementById('container-emulation-weekly');
+    const periodContainer = document.getElementById('container-emulation-period');
+    const btnWeekly = document.getElementById('btn-sheet-weekly');
+    const btnPeriod = document.getElementById('btn-sheet-period');
+
+    if (sheetType === 'period') {
+      if (weeklyContainer) weeklyContainer.classList.add('hidden');
+      if (periodContainer) periodContainer.classList.remove('hidden');
+
+      if (btnWeekly) {
+        btnWeekly.className = 'emulation-sheet-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-extrabold text-xs transition cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200';
+      }
+      if (btnPeriod) {
+        btnPeriod.className = 'emulation-sheet-tab active flex items-center gap-2 px-4 py-2.5 rounded-xl font-extrabold text-xs transition shadow-xs cursor-pointer bg-blue-600 text-white';
+      }
+
+      this.initPeriodEmulationControls();
+      this.calculateAndRenderPeriodEmulation();
+    } else {
+      if (weeklyContainer) weeklyContainer.classList.remove('hidden');
+      if (periodContainer) periodContainer.classList.add('hidden');
+
+      if (btnWeekly) {
+        btnWeekly.className = 'emulation-sheet-tab active flex items-center gap-2 px-4 py-2.5 rounded-xl font-extrabold text-xs transition shadow-xs cursor-pointer bg-blue-600 text-white';
+      }
+      if (btnPeriod) {
+        btnPeriod.className = 'emulation-sheet-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-extrabold text-xs transition cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200';
+      }
+
+      this.renderEmulationTable();
+    }
+
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  initPeriodEmulationControls() {
+    const fromSelect = document.getElementById('period-from-week');
+    const toSelect = document.getElementById('period-to-week');
+    if (!fromSelect || !toSelect || !fromSelect.options || !toSelect.options) return;
+
+    if (fromSelect.options.length === 0 || toSelect.options.length === 0) {
+      let optionsHtml = '';
+      for (let w = 1; w <= 35; w++) {
+        const pad = String(w).padStart(2, '0');
+        optionsHtml += `<option value="${w}">Tuần ${pad}</option>`;
+      }
+      fromSelect.innerHTML = optionsHtml;
+      toSelect.innerHTML = optionsHtml;
+
+      fromSelect.value = '1';
+      const curW = this.currentWeek || 8;
+      toSelect.value = String(curW);
+
+      fromSelect.onchange = () => {
+        const f = parseInt(fromSelect.value, 10);
+        const t = parseInt(toSelect.value, 10);
+        if (f > t) toSelect.value = fromSelect.value;
+        this.calculateAndRenderPeriodEmulation();
+      };
+
+      toSelect.onchange = () => {
+        const f = parseInt(fromSelect.value, 10);
+        const t = parseInt(toSelect.value, 10);
+        if (t < f) fromSelect.value = toSelect.value;
+        this.calculateAndRenderPeriodEmulation();
+      };
+    }
+  }
+
+  getPeriodDateRange(fromWeek, toWeek) {
+    const f = parseInt(fromWeek, 10);
+    const t = parseInt(toWeek, 10);
+    const startStr = this.getWeekDateRange(f);
+    const endStr = this.getWeekDateRange(t);
+    return `Tổng hợp số liệu từ Tuần ${String(f).padStart(2, '0')} đến Tuần ${String(t).padStart(2, '0')} (${startStr.split('đến')[0].trim()} đến ${endStr.includes('đến') ? endStr.split('đến')[1].trim() : endStr})`;
+  }
+
+  calculatePeriodEmulationData(fromWeek, toWeek) {
+    let f = parseInt(fromWeek, 10);
+    let t = parseInt(toWeek, 10);
+    if (isNaN(f)) f = 1;
+    if (isNaN(t)) t = f;
+    if (f > t) { const tmp = f; f = t; t = tmp; }
+
+    const numWeeks = (t - f) + 1;
+    const defaultClasses = window.DEFAULT_CLASSES || [];
+
+    // Nạp kết quả tuần cho từng tuần trong khoảng
+    const weeklyResults = {};
+    for (let w = f; w <= t; w++) {
+      weeklyResults[w] = this.calculateWeeklyEmulationRankings(w);
+    }
+
+    const aggregated = [];
+
+    defaultClasses.forEach(c => {
+      const cName = c.class;
+      let sumShl = 0;
+      let sumTot = 0;
+      let sumGioA = 0;
+      let sumGioB = 0;
+      let sumGioC = 0;
+      let sumGioD = 0;
+      let sumTongTiet = 0;
+      let sumHsVang = 0;
+
+      let sumTbHocTap = 0;
+      let sumTbNenNep = 0;
+      let sumBonus = 0;
+      const bonusDetails = [];
+
+      for (let w = f; w <= t; w++) {
+        const weekRanked = weeklyResults[w];
+        const classRow = weekRanked ? weekRanked.find(x => x.className === cName) : null;
+        if (classRow) {
+          sumShl += classRow.shl || 0;
+          sumTot += classRow.tot || 0;
+          sumGioA += classRow.gioA || 0;
+          sumGioB += classRow.gioB || 0;
+          sumGioC += classRow.gioC || 0;
+          sumGioD += classRow.gioD || 0;
+          sumTongTiet += classRow.tongTiet || 0;
+          sumHsVang += classRow.hsVang || 0;
+
+          sumTbHocTap += classRow.diemTbHocTap || 0;
+          // Rule 3: điểm trung bình 15' tính bằng điểm trung bình nề nếp của các tuần
+          sumTbNenNep += classRow.tbNenNep || 0;
+
+          // Rule 4: điểm cộng nếu có
+          const b = this.getBonusPoints(w, cName);
+          if (b > 0) {
+            sumBonus += b;
+            const bList = this.getBonusPointsList(w).filter(x => x.className === cName);
+            bList.forEach(item => {
+              bonusDetails.push({ week: w, points: item.points, reason: item.reason });
+            });
+          }
+        }
+      }
+
+      // Rule 1: Tổng số giờ, tổng tiết, học sinh vắng
+      const shl = Math.round(sumShl * 10) / 10;
+      const tot = sumTot;
+      const gioA = sumGioA;
+      const gioB = sumGioB;
+      const gioC = sumGioC;
+      const gioD = sumGioD;
+      const tongTiet = sumTongTiet;
+      const hsVang = sumHsVang;
+
+      // Rule 2: Điểm trung bình học tập = Trung bình cộng Đ.TB học tập các tuần
+      const diemTbHocTap = Math.round((sumTbHocTap / numWeeks) * 100) / 100;
+
+      // Rule 3: Điểm trung bình 15' = Trung bình cộng nề nếp các tuần
+      const diem15 = Math.round((sumTbNenNep / numWeeks) * 100) / 100;
+
+      // Rule 4: Điểm TB NN = Điểm 15' + Điểm cộng nếu có (ô điểm trừ sửa thành ô điểm cộng)
+      const diemCong = Math.round(sumBonus * 10) / 10;
+      const tbNenNep = Math.round((diem15 + diemCong) * 100) / 100;
+
+      // Rule 5: Trung bình chung = (TB Học tập + TB Nền nếp) / 2
+      const tbChung = Math.round(((diemTbHocTap + tbNenNep) / 2) * 100) / 100;
+
+      // Xếp loại chuẩn
+      let xepLoai = 'Kém';
+      if (tbChung >= 9.9) xepLoai = 'X sắc';
+      else if (tbChung >= 8.5) xepLoai = 'Giỏi';
+      else if (tbChung >= 7.0) xepLoai = 'Khá';
+      else if (tbChung >= 5.0) xepLoai = 'T.bình';
+      else if (tbChung >= 3.5) xepLoai = 'Yếu';
+
+      aggregated.push({
+        stt: c.stt,
+        className: cName,
+        gvcn: c.gvcn,
+        shl, tot, gioA, gioB, gioC, gioD,
+        tongTiet,
+        diemTbHocTap,
+        diem15,
+        diemCong,
+        tbNenNep,
+        hsVang,
+        tbChung,
+        xepLoai,
+        bonusDetails,
+        viThuHocTap: 1,
+        viThuNenNep: 1,
+        viThuVang: 1,
+        viThuChung: 1
+      });
+    });
+
+    // XẾP HẠNG (RANK) CHUẨN RANK() EXCEL
+    // A. Vị thứ học tập
+    const sortedHT = [...aggregated].sort((a, b) => b.diemTbHocTap - a.diemTbHocTap);
+    for (let i = 0; i < sortedHT.length; i++) {
+      const match = aggregated.find(x => x.className === sortedHT[i].className);
+      if (!match) continue;
+      if (i === 0) match.viThuHocTap = 1;
+      else {
+        const prev = sortedHT[i - 1];
+        match.viThuHocTap = Math.abs(sortedHT[i].diemTbHocTap - prev.diemTbHocTap) < 0.001
+          ? aggregated.find(x => x.className === prev.className).viThuHocTap
+          : i + 1;
+      }
+    }
+
+    // B. Vị thứ nền nếp
+    const sortedNN = [...aggregated].sort((a, b) => b.tbNenNep - a.tbNenNep);
+    for (let i = 0; i < sortedNN.length; i++) {
+      const match = aggregated.find(x => x.className === sortedNN[i].className);
+      if (!match) continue;
+      if (i === 0) match.viThuNenNep = 1;
+      else {
+        const prev = sortedNN[i - 1];
+        match.viThuNenNep = Math.abs(sortedNN[i].tbNenNep - prev.tbNenNep) < 0.001
+          ? aggregated.find(x => x.className === prev.className).viThuNenNep
+          : i + 1;
+      }
+    }
+
+    // C. Vị thứ vắng (ít vắng hơn -> xếp trên)
+    const sortedVang = [...aggregated].sort((a, b) => a.hsVang - b.hsVang);
+    for (let i = 0; i < sortedVang.length; i++) {
+      const match = aggregated.find(x => x.className === sortedVang[i].className);
+      if (!match) continue;
+      if (i === 0) match.viThuVang = 1;
+      else {
+        const prev = sortedVang[i - 1];
+        match.viThuVang = sortedVang[i].hsVang === prev.hsVang
+          ? aggregated.find(x => x.className === prev.className).viThuVang
+          : i + 1;
+      }
+    }
+
+    // D. Vị thứ chung đợt
+    const sortedChung = [...aggregated].sort((a, b) => b.tbChung - a.tbChung);
+    for (let i = 0; i < sortedChung.length; i++) {
+      const match = aggregated.find(x => x.className === sortedChung[i].className);
+      if (!match) continue;
+      if (i === 0) match.viThuChung = 1;
+      else {
+        const prev = sortedChung[i - 1];
+        match.viThuChung = Math.abs(sortedChung[i].tbChung - prev.tbChung) < 0.001
+          ? aggregated.find(x => x.className === prev.className).viThuChung
+          : i + 1;
+      }
+    }
+
+    // Sắp xếp danh sách hiển thị theo thứ tự lớp STT 1 -> 29 (bảo toàn thứ tự lớp)
+    aggregated.sort((a, b) => a.stt - b.stt);
+
+    return {
+      fromWeek: f,
+      toWeek: t,
+      numWeeks,
+      classes: aggregated
+    };
+  }
+
+  calculateAndRenderPeriodEmulation() {
+    this.initPeriodEmulationControls();
+    const nameInput = document.getElementById('period-emulation-name');
+    const fromSelect = document.getElementById('period-from-week');
+    const toSelect = document.getElementById('period-to-week');
+    const tbody = document.getElementById('period-emulation-table-body');
+    const tfoot = document.getElementById('period-emulation-table-foot');
+
+    if (!fromSelect || !toSelect || !tbody) return;
+
+    const periodName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Đợt Thi Đua';
+    const fromW = parseInt(fromSelect.value, 10) || 1;
+    const toW = parseInt(toSelect.value, 10) || this.currentWeek;
+
+    const bannerTitle = document.getElementById('period-banner-title');
+    const bannerDates = document.getElementById('period-banner-dates');
+    const weeksBadge = document.getElementById('period-weeks-count-badge');
+    const tableTitle = document.getElementById('period-table-title');
+
+    if (bannerTitle) bannerTitle.textContent = `BẢNG TỔNG HỢP THI ĐUA ${periodName.toUpperCase()}`;
+    if (bannerDates) bannerDates.textContent = this.getPeriodDateRange(fromW, toW);
+    if (weeksBadge) weeksBadge.textContent = `Tổng hợp ${Math.abs(toW - fromW) + 1} tuần (T${String(fromW).padStart(2, '0')} - T${String(toW).padStart(2, '0')})`;
+    if (tableTitle) tableTitle.textContent = `BẢNG TỔNG HỢP THI ĐUA 29 LỚP - ${periodName.toUpperCase()}`;
+
+    const data = this.calculatePeriodEmulationData(fromW, toW);
+    const classes = data.classes;
+
+    tbody.innerHTML = classes.map(r => {
+      let rankBadge = `<span class="font-extrabold text-slate-700">${r.viThuChung}</span>`;
+      if (r.viThuChung === 1) rankBadge = `<span class="rank-1 px-2 py-0.5 rounded-full font-extrabold text-[11px] shadow-xs">🥇 1</span>`;
+      else if (r.viThuChung === 2) rankBadge = `<span class="rank-2 px-2 py-0.5 rounded-full font-extrabold text-[11px] shadow-xs">🥈 2</span>`;
+      else if (r.viThuChung === 3) rankBadge = `<span class="rank-3 px-2 py-0.5 rounded-full font-extrabold text-[11px] shadow-xs">🥉 3</span>`;
+
+      let xepLoaiClass = 'bg-slate-100 text-slate-700 border-slate-300';
+      if (r.xepLoai === 'X sắc') xepLoaiClass = 'bg-emerald-100 text-emerald-900 border-emerald-300 font-extrabold';
+      else if (r.xepLoai === 'Giỏi') xepLoaiClass = 'bg-blue-100 text-blue-900 border-blue-300 font-bold';
+      else if (r.xepLoai === 'Khá') xepLoaiClass = 'bg-amber-100 text-amber-900 border-amber-300 font-bold';
+      else if (r.xepLoai === 'T.bình') xepLoaiClass = 'bg-rose-100 text-rose-900 border-rose-300 font-semibold';
+
+      const diemCongBadge = r.diemCong > 0
+        ? `<span class="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-300 rounded font-bold text-xs" title="Được cộng ${r.diemCong}đ toàn đợt">+${r.diemCong.toFixed(1)}đ</span>`
+        : `<span class="text-slate-400 font-medium">-</span>`;
+
+      return `
+        <tr class="hover:bg-slate-50/80 transition border-b border-slate-100 text-slate-800">
+          <td class="p-2 text-center font-bold text-slate-500">${r.stt}</td>
+          <td class="p-2 text-center font-extrabold text-slate-900 bg-slate-50/60">${r.className}</td>
+          <td class="p-2 font-medium text-slate-700 text-xs truncate max-w-[150px]" title="${r.gvcn}">${r.gvcn}</td>
+          
+          <td class="p-2 text-center bg-blue-50/30 font-semibold">${r.shl}</td>
+          <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.tot}</td>
+          <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.gioA}</td>
+          <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.gioB}</td>
+          <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.gioC}</td>
+          <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.gioD}</td>
+          <td class="p-2 text-center font-bold text-indigo-900 bg-indigo-50/40">${r.tongTiet}</td>
+          <td class="p-2 text-center font-extrabold text-indigo-950 bg-indigo-50/60">${r.diemTbHocTap.toFixed(2)}</td>
+
+          <td class="p-2 text-center bg-rose-50/20 font-semibold">${r.diem15.toFixed(2)}</td>
+          <td class="p-2 text-center bg-amber-50/30">${diemCongBadge}</td>
+          <td class="p-2 text-center font-extrabold text-rose-950 bg-rose-50/50">${r.tbNenNep.toFixed(2)}</td>
+          <td class="p-2 text-center font-bold text-rose-900 bg-rose-50/30">${r.viThuNenNep}</td>
+
+          <td class="p-2 text-center bg-slate-50/50 font-bold">${r.hsVang}</td>
+          <td class="p-2 text-center font-bold text-slate-700 bg-slate-50/50">${r.viThuVang}</td>
+
+          <td class="p-2 text-center font-black text-emerald-950 bg-emerald-50/60 text-sm">
+            ${r.tbChung.toFixed(2)}
+          </td>
+          <td class="p-2 text-center bg-emerald-50/40">
+            <span class="text-[11px] px-2 py-0.5 rounded-full border ${xepLoaiClass}">
+              ${r.xepLoai}
+            </span>
+          </td>
+          <td class="p-2 text-center bg-emerald-50/50">${rankBadge}</td>
+        </tr>
+      `;
+    }).join('');
+
+    // Dòng tổng cộng Footer
+    if (tfoot) {
+      const totalLessons = classes.reduce((s, r) => s + r.tongTiet, 0);
+      const totalTot = classes.reduce((s, r) => s + r.tot, 0);
+      const totalA = classes.reduce((s, r) => s + r.gioA, 0);
+      const totalB = classes.reduce((s, r) => s + r.gioB, 0);
+      const totalC = classes.reduce((s, r) => s + r.gioC, 0);
+      const totalD = classes.reduce((s, r) => s + r.gioD, 0);
+      const totalShl = classes.reduce((s, r) => s + r.shl, 0);
+      const totalAbsences = classes.reduce((s, r) => s + r.hsVang, 0);
+      const avgHt = (classes.reduce((s, r) => s + r.diemTbHocTap, 0) / 29).toFixed(2);
+      const avgNn = (classes.reduce((s, r) => s + r.tbNenNep, 0) / 29).toFixed(2);
+      const avgChung = (classes.reduce((s, r) => s + r.tbChung, 0) / 29).toFixed(2);
+
+      tfoot.innerHTML = `
+        <tr class="bg-slate-200/80 text-slate-900 font-extrabold text-xs">
+          <td colspan="3" class="p-2.5 text-center uppercase tracking-wider">TỔNG CỘNG TOÀN TRƯỜNG</td>
+          <td class="p-2.5 text-center text-blue-900">${Math.round(totalShl * 10) / 10}</td>
+          <td class="p-2.5 text-center text-indigo-900">${totalTot}</td>
+          <td class="p-2.5 text-center text-emerald-800">${totalA}</td>
+          <td class="p-2.5 text-center text-blue-800">${totalB}</td>
+          <td class="p-2.5 text-center text-amber-800">${totalC}</td>
+          <td class="p-2.5 text-center text-rose-800">${totalD}</td>
+          <td class="p-2.5 text-center text-indigo-950 font-black">${totalLessons}</td>
+          <td class="p-2.5 text-center text-indigo-950 font-black">${avgHt} (TB)</td>
+          <td colspan="2" class="p-2.5 text-center text-slate-500 font-medium">--</td>
+          <td class="p-2.5 text-center text-rose-950 font-black">${avgNn} (TB)</td>
+          <td class="p-2.5 text-center text-slate-500 font-medium">--</td>
+          <td class="p-2.5 text-center text-rose-900 font-black">${totalAbsences}</td>
+          <td class="p-2.5 text-center text-slate-500 font-medium">--</td>
+          <td class="p-2.5 text-center text-emerald-950 font-black text-sm">${avgChung} (TB)</td>
+          <td colspan="2" class="p-2.5 text-center text-slate-500 font-medium">--</td>
+        </tr>
+      `;
+    }
+
+    // Cập nhật Ghi chú và thống kê toàn đợt
+    const notesContent = document.getElementById('period-notes-content');
+    if (notesContent) {
+      const allBonusClasses = classes.filter(r => r.diemCong > 0);
+      if (allBonusClasses.length > 0) {
+        notesContent.innerHTML = `
+          <div class="space-y-1.5">
+            <p class="font-bold text-slate-800 flex items-center gap-1.5 mb-1">
+              <i data-lucide="gift" class="w-3.5 h-3.5 text-amber-600"></i>
+              <span>Danh sách các lớp có điểm cộng thưởng trong đợt thi đua:</span>
+            </p>
+            ${allBonusClasses.map(b => {
+              const details = b.bonusDetails.map(d => `Tuần ${d.week}: +${d.points}đ (${d.reason || 'thực hiện công trình tự giác'})`).join('; ');
+              return `
+                <div class="flex items-start gap-2 font-medium text-slate-800 text-xs">
+                  <span class="text-amber-600 font-bold">•</span>
+                  <span><strong>Lớp ${b.className}:</strong> Tổng cộng <strong>+${b.diemCong.toFixed(1)}đ</strong>. Chi tiết: <em>${details}</em></span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        notesContent.innerHTML = `<p class="text-slate-400 italic text-xs">Trong đợt thi đua này không có lớp nào được cộng điểm thưởng.</p>`;
+      }
+    }
+
+    const statLessons = document.getElementById('period-stat-total-lessons');
+    const statAbs = document.getElementById('period-stat-total-absences');
+    const statXs = document.getElementById('period-stat-count-xs');
+    const statGioi = document.getElementById('period-stat-count-gioi');
+
+    if (statLessons) statLessons.textContent = `${classes.reduce((s, r) => s + r.tongTiet, 0)} tiết`;
+    if (statAbs) statAbs.textContent = `${classes.reduce((s, r) => s + r.hsVang, 0)} lượt`;
+    if (statXs) statXs.textContent = `${classes.filter(r => r.xepLoai === 'X sắc').length} lớp`;
+    if (statGioi) statGioi.textContent = `${classes.filter(r => r.xepLoai === 'Giỏi').length} lớp`;
+
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  exportPeriodEmulationExcel() {
+    if (typeof XLSX === 'undefined') {
+      this.showToast('Thư viện Excel chưa sẵn sàng!', 'error');
+      return;
+    }
+
+    const nameInput = document.getElementById('period-emulation-name');
+    const fromSelect = document.getElementById('period-from-week');
+    const toSelect = document.getElementById('period-to-week');
+    const periodName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Đợt Thi Đua';
+    const fromW = parseInt(fromSelect ? fromSelect.value : 1, 10) || 1;
+    const toW = parseInt(toSelect ? toSelect.value : this.currentWeek, 10) || this.currentWeek;
+
+    const data = this.calculatePeriodEmulationData(fromW, toW);
+    const classes = data.classes;
+
+    // Chuẩn bị Sheet dữ liệu
+    const wsData = [
+      ['SỞ GIÁO DỤC VÀ ĐÀO TẠO ĐĂK LĂK'],
+      ['TRƯỜNG THPT SỐ 1 LÊ HỒNG PHONG'],
+      [''],
+      [`BẢNG TỔNG HỢP THI ĐUA ${periodName.toUpperCase()}`],
+      [`${this.getPeriodDateRange(fromW, toW)}`],
+      [''],
+      // Header 1
+      ['TT', 'LỚP', 'GVCN', '', '', 'HỌC TẬP', '', '', '', '', '', '', '', 'NỀ NẾP', '', '', '', 'HS VẮNG', '', 'TỔNG HỢP CHUNG', '', ''],
+      // Header 2
+      ['', '', '', '', 'SHL', 'Tốt', 'A', 'B', 'C', 'D', 'Tổng tiết', 'Điểm TB', 'Vị thứ', "15' (TB)", 'Điểm cộng', 'TB NN', 'Vị thứ', 'Tổng', 'Vị thứ', 'TB Chung', 'Xếp loại', 'Vị thứ']
+    ];
+
+    classes.forEach(r => {
+      const parts = (r.gvcn || '').trim().split(' ');
+      const ten = parts.length > 1 ? parts.pop() : '';
+      const ho = parts.join(' ');
+
+      wsData.push([
+        r.stt,
+        r.className,
+        ho,
+        ten,
+        r.shl,
+        r.tot,
+        r.gioA,
+        r.gioB,
+        r.gioC,
+        r.gioD,
+        r.tongTiet,
+        r.diemTbHocTap,
+        r.viThuHocTap,
+        r.diem15,
+        r.diemCong,
+        r.tbNenNep,
+        r.viThuNenNep,
+        r.hsVang,
+        r.viThuVang,
+        r.tbChung,
+        r.xepLoai,
+        r.viThuChung
+      ]);
+    });
+
+    // Dòng tổng kết
+    const totalLessons = classes.reduce((s, r) => s + r.tongTiet, 0);
+    const totalTot = classes.reduce((s, r) => s + r.tot, 0);
+    const totalA = classes.reduce((s, r) => s + r.gioA, 0);
+    const totalB = classes.reduce((s, r) => s + r.gioB, 0);
+    const totalC = classes.reduce((s, r) => s + r.gioC, 0);
+    const totalD = classes.reduce((s, r) => s + r.gioD, 0);
+    const totalShl = classes.reduce((s, r) => s + r.shl, 0);
+    const totalAbsences = classes.reduce((s, r) => s + r.hsVang, 0);
+    const avgHt = Math.round((classes.reduce((s, r) => s + r.diemTbHocTap, 0) / 29) * 100) / 100;
+    const avgNn = Math.round((classes.reduce((s, r) => s + r.tbNenNep, 0) / 29) * 100) / 100;
+    const avgChung = Math.round((classes.reduce((s, r) => s + r.tbChung, 0) / 29) * 100) / 100;
+
+    wsData.push([
+      '', 'TỔNG CỘNG', '', '',
+      Math.round(totalShl * 10) / 10,
+      totalTot, totalA, totalB, totalC, totalD,
+      totalLessons, avgHt, '', '', '', avgNn, '',
+      totalAbsences, '', avgChung, '', ''
+    ]);
+
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+    ws['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } },
+      { s: { r: 3, c: 0 }, e: { r: 3, c: 21 } },
+      { s: { r: 4, c: 0 }, e: { r: 4, c: 21 } },
+      { s: { r: 6, c: 0 }, e: { r: 7, c: 0 } },
+      { s: { r: 6, c: 1 }, e: { r: 7, c: 1 } },
+      { s: { r: 6, c: 2 }, e: { r: 7, c: 3 } },
+      { s: { r: 6, c: 4 }, e: { r: 6, c: 12 } },
+      { s: { r: 6, c: 13 }, e: { r: 6, c: 16 } },
+      { s: { r: 6, c: 17 }, e: { r: 6, c: 18 } },
+      { s: { r: 6, c: 19 }, e: { r: 6, c: 21 } }
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const safeSheetName = periodName.replace(/[:\\/?*\[\]]/g, '').substring(0, 31) || 'TongHopDot';
+    XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+
+    const safeFileName = `TongHopThiDua_${periodName.replace(/[^a-zA-Z0-9_\u00C0-\u024F\u1E00-\u1EFF]/g, '_')}_T${fromW}-T${toW}.xlsx`;
+    XLSX.writeFile(wb, safeFileName);
+    this.showToast(`Đã xuất file Excel Báo Cáo Đợt "${safeFileName}" thành công!`, 'success');
+  }
+
+  copyPeriodEmulationMarkdown() {
+    const nameInput = document.getElementById('period-emulation-name');
+    const fromSelect = document.getElementById('period-from-week');
+    const toSelect = document.getElementById('period-to-week');
+    const periodName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Đợt Thi Đua';
+    const fromW = parseInt(fromSelect ? fromSelect.value : 1, 10) || 1;
+    const toW = parseInt(toSelect ? toSelect.value : this.currentWeek, 10) || this.currentWeek;
+
+    const data = this.calculatePeriodEmulationData(fromW, toW);
+    const classes = data.classes;
+
+    let md = `### BẢNG TỔNG HỢP THI ĐUA ${periodName.toUpperCase()}\n`;
+    md += `*${this.getPeriodDateRange(fromW, toW)}*\n\n`;
+    md += `| Hạng | Lớp | GVCN | SHL | Tốt | A | B | C | D | Tổng Tiết | Đ.TB Học Tập | 15' (TB) | Điểm Cộng | TB Nền Nếp | Vắng | TB Chung | Xếp Loại |\n`;
+    md += `|:---:|:---:|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|\n`;
+
+    const sorted = [...classes].sort((a, b) => a.viThuChung - b.viThuChung);
+    sorted.forEach(r => {
+      md += `| ${r.viThuChung} | ${r.className} | ${r.gvcn} | ${r.shl} | ${r.tot} | ${r.gioA} | ${r.gioB} | ${r.gioC} | ${r.gioD} | ${r.tongTiet} | ${r.diemTbHocTap.toFixed(2)} | ${r.diem15.toFixed(2)} | +${r.diemCong.toFixed(1)} | ${r.tbNenNep.toFixed(2)} | ${r.hsVang} | ${r.tbChung.toFixed(2)} | ${r.xepLoai} |\n`;
+    });
+
+    navigator.clipboard.writeText(md).then(() => {
+      this.showToast(`Đã copy Markdown Tổng Hợp ${periodName}! Dán trực tiếp vào Zalo, Word, Excel rất đẹp.`, 'success');
+    });
   }
 
   openEditClassModal(weekNum, className) {
@@ -5447,14 +6008,42 @@ class DisciplineApp {
       }
     }
 
-    // Heuristics chuẩn hoá cho file Báo cáo Tuần (GVCN 2 cột Họ & Tên)
-    if (colTot === 5 && colShl === -1) {
-      colShl = 4;
-    } else if (colTot === 4 && colShl === -1) {
-      colShl = 3;
+    // Heuristics chuẩn hoá thông minh dựa trên cấu trúc dòng dữ liệu thực tế
+    if (firstClassRowIdx !== -1 && rows[firstClassRowIdx]) {
+      const sampleRow = rows[firstClassRowIdx];
+      const cIdx = colClass !== -1 ? colClass : 1;
+      
+      // Kiểm tra xem GVCN có bị tách thành 2 cột (Họ & Tên riêng) hay không
+      const cellAfterGvcn = String(sampleRow[cIdx + 2] || '').trim();
+      const isCellAfterGvcnNumeric = cellAfterGvcn !== '' && !isNaN(parseFloat(cellAfterGvcn.replace(',', '.')));
+      const hasSplitGvcn = !isCellAfterGvcnNumeric && cellAfterGvcn.length > 0;
+
+      if (hasSplitGvcn) {
+        // GVCN chiếm 2 cột (ví dụ cIdx=1 -> Cột 2 Họ, Cột 3 Tên): SHL nằm ở cột 4, Tốt ở cột 5
+        colShl = 4;
+        colTot = 5;
+        colA = 6;
+        colB = 7;
+        colC = 8;
+        colD = 9;
+        if (colDiem15 === -1) colDiem15 = 13;
+        if (colVang === -1) colVang = 17;
+        if (colTbChung === -1) colTbChung = 19;
+      } else if (isCellAfterGvcnNumeric) {
+        // GVCN gộp chung 1 cột (ví dụ cIdx=1 -> Cột 2 GVCN): SHL nằm ở cột 3, Tốt ở cột 4
+        colShl = 3;
+        colTot = 4;
+        colA = 5;
+        colB = 6;
+        colC = 7;
+        colD = 8;
+        if (colDiem15 === -1) colDiem15 = (maxCols >= 20) ? 12 : 9;
+        if (colVang === -1) colVang = (maxCols >= 20) ? 16 : 10;
+        if (colTbChung === -1) colTbChung = (maxCols >= 20) ? 18 : 14;
+      }
     }
 
-    // Fallbacks nếu không quét được qua tiêu đề
+    // Fallbacks dự phòng an toàn tuyệt đối
     if (colClass === -1) colClass = 1;
     if (colTot === -1) colTot = (maxCols >= 20) ? 5 : 4;
     if (colA === -1) colA = colTot + 1;
@@ -7727,6 +8316,13 @@ class DisciplineApp {
     const cloudUrl = this.getCloudUrl();
     if (!cloudUrl) return false;
 
+    // Mutex chống đua lệnh: Nếu đang có request gửi đi, xếp hàng lượt gửi tiếp theo với dữ liệu mới nhất
+    if (this._isPushingToCloud) {
+      this._needQueuedPush = true;
+      return true;
+    }
+    this._isPushingToCloud = true;
+
     try {
       let method = 'POST';
       let headers = {
@@ -7797,6 +8393,12 @@ class DisciplineApp {
         this.updateCloudStatusBadge(false);
       }
       return false;
+    } finally {
+      this._isPushingToCloud = false;
+      if (this._needQueuedPush) {
+        this._needQueuedPush = false;
+        this.debouncedPushToCloud(true);
+      }
     }
   }
 
@@ -7886,40 +8488,44 @@ class DisciplineApp {
 
       let dataChanged = false;
 
-      // 2. GOOGLE SHEETS LÀ NGUỒN SỰ THẬT DUY NHẤT (Single Source of Truth) TRÊN MỌI THIẾT BỊ:
-      // Áp dụng đồng bộ tuyệt đối cho toàn bộ máy (Điện thoại, Laptop, Admin, Giám thị, Khách):
-      // Nếu một bản ghi vi phạm đã bị xóa trên Google Sheets, nó PHẢI BIẾN MẤT HOÀN TOÀN trên thiết bị này!
+      // 2. GOOGLE SHEETS LÀ NGUỒN SỰ THẬT DUY NHẤT VÀ BẢO VỆ DỮ LIỆU CỤC BỘ (Offline-First):
+      // Áp dụng đồng bộ an toàn: Hợp nhất dữ liệu từ Cloud và bảo toàn toàn bộ bản ghi mới tạo trên máy
       if (Array.isArray(cloudViolations)) {
-        // Lọc bỏ bất kỳ ID nào thuộc danh sách đã xóa
+        // Lọc bỏ bất kỳ ID nào thuộc danh sách đã bị xóa từ Cloud
         const sanitizedCloudList = cloudViolations.filter(v => v && v.id && !this.deletedViolationIds.has(String(v.id)));
 
         // Safeguard: Nếu cloud rỗng (0 bản ghi) nhưng local có dữ liệu và chưa từng có lệnh xóa
         if (sanitizedCloudList.length === 0 && this.violations.length > 0 && (!cloudDeletedIds || cloudDeletedIds.length === 0) && (!this.deletedViolationIds || this.deletedViolationIds.size === 0)) {
           console.warn('Phát hiện Cloud rỗng chưa khởi tạo dữ liệu, giữ an toàn dữ liệu máy và đồng bộ lên Cloud');
           if (this.isAdmin() || this.isSupervisor()) {
-            this.pushToCloud(true);
+            this.debouncedPushToCloud(true);
           }
         } else {
-          // Kiểm tra xem có bản ghi nào bị xóa trên Cloud mà local vẫn còn lưu không:
-          const currentLocalIds = new Set(this.violations.map(v => String(v.id)));
+          // BẢO VỆ DỮ LIỆU CỤC BỘ (Tuyệt đối không để mất học sinh vừa nhập khi mạng chậm hoặc lag):
+          // Các bản ghi có ở Local nhưng Cloud chưa có -> Là bản ghi mới nhập chưa kịp sync!
           const cloudIds = new Set(sanitizedCloudList.map(v => String(v.id)));
+          const localPending = this.violations.filter(v => {
+            const idStr = String(v.id);
+            if (this.deletedViolationIds && this.deletedViolationIds.has(idStr)) return false;
+            if (Array.isArray(cloudDeletedIds) && cloudDeletedIds.includes(idStr)) return false;
+            return !cloudIds.has(idStr);
+          });
 
-          let hasDeletedDiff = false;
-          for (const localId of currentLocalIds) {
-            if (!cloudIds.has(localId)) {
-              hasDeletedDiff = true;
-              this.trackDeletedViolationId(localId);
-              break;
-            }
-          }
+          // Hợp nhất dữ liệu: Cloud + Bản ghi cục bộ đang chờ đồng bộ
+          const mergedList = [...sanitizedCloudList, ...localPending];
 
-          if (hasDeletedDiff || sanitizedCloudList.length !== this.violations.length || JSON.stringify(this.violations) !== JSON.stringify(sanitizedCloudList)) {
+          if (mergedList.length !== this.violations.length || JSON.stringify(this.violations) !== JSON.stringify(mergedList)) {
             dataChanged = true;
           }
 
-          // Cập nhật danh sách vi phạm chuẩn hóa từ Cloud
-          this.violations = this.sortViolations(sanitizedCloudList);
+          // Cập nhật danh sách vi phạm chuẩn hóa
+          this.violations = this.sortViolations(mergedList);
           localStorage.setItem('dshs_violations', JSON.stringify(this.violations));
+
+          // Nếu có bản ghi mới ở máy mà Cloud chưa kịp lưu, tự động đẩy lên Cloud
+          if (localPending.length > 0 && (this.isAdmin() || this.isSupervisor())) {
+            this.debouncedPushToCloud(true);
+          }
         }
       }
 
