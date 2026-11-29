@@ -10,13 +10,13 @@ window.GLOBAL_CONFIG = {
   // Đường dẫn Google Apps Script Web App Endpoint chính thức toàn hệ thống
   DEFAULT_GAS_ENDPOINT: OFFICIAL_GAS_ENDPOINT,
   CONFIG_FILE_URL: 'config.json',
-  VERSION: '2.4.0_GAS_STANDARD'
+  VERSION: '2.4.1_PERIOD_HOCTOT_SYNC'
 };
 
 // Tự động dọn dẹp triệt để cache cũ và link kvdb.io ngay khi tải trang trên mọi thiết bị (điện thoại, máy tính)
 (function purgeLegacyCacheEarly() {
   try {
-    const CURRENT_STORAGE_VER = '2.4.0_GAS_STANDARD';
+    const CURRENT_STORAGE_VER = '2.4.1_PERIOD_HOCTOT_SYNC';
     if (typeof localStorage !== 'undefined') {
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
@@ -4455,6 +4455,9 @@ class DisciplineApp {
   initPeriodEmulationControls() {
     const fromSelect = document.getElementById('period-from-week');
     const toSelect = document.getElementById('period-to-week');
+    const fromHocTotSelect = document.getElementById('period-from-hoctot');
+    const toHocTotSelect = document.getElementById('period-to-hoctot');
+
     if (!fromSelect || !toSelect || !fromSelect.options || !toSelect.options) return;
 
     if (fromSelect.options.length === 0 || toSelect.options.length === 0) {
@@ -4467,8 +4470,7 @@ class DisciplineApp {
       toSelect.innerHTML = optionsHtml;
 
       fromSelect.value = '1';
-      const curW = this.currentWeek || 8;
-      toSelect.value = String(curW);
+      toSelect.value = '11';
 
       fromSelect.onchange = () => {
         const f = parseInt(fromSelect.value, 10);
@@ -4484,37 +4486,163 @@ class DisciplineApp {
         this.calculateAndRenderPeriodEmulation();
       };
     }
+
+    if (fromHocTotSelect && toHocTotSelect && fromHocTotSelect.options && toHocTotSelect.options && (fromHocTotSelect.options.length === 0 || toHocTotSelect.options.length === 0)) {
+      let optionsHtml = '';
+      for (let w = 1; w <= 35; w++) {
+        const pad = String(w).padStart(2, '0');
+        optionsHtml += `<option value="${w}">Tuần ${pad}</option>`;
+      }
+      fromHocTotSelect.innerHTML = optionsHtml;
+      toHocTotSelect.innerHTML = optionsHtml;
+
+      fromHocTotSelect.value = '7';
+      toHocTotSelect.value = '11';
+
+      fromHocTotSelect.onchange = () => {
+        const f = parseInt(fromHocTotSelect.value, 10);
+        const t = parseInt(toHocTotSelect.value, 10);
+        if (f > t) toHocTotSelect.value = fromHocTotSelect.value;
+        this.calculateAndRenderPeriodEmulation();
+      };
+
+      toHocTotSelect.onchange = () => {
+        const f = parseInt(fromHocTotSelect.value, 10);
+        const t = parseInt(toHocTotSelect.value, 10);
+        if (t < f) fromHocTotSelect.value = toHocTotSelect.value;
+        this.calculateAndRenderPeriodEmulation();
+      };
+    }
   }
 
-  getPeriodDateRange(fromWeek, toWeek) {
+  loadPreset2011() {
+    this.initPeriodEmulationControls();
+    const nameInput = document.getElementById('period-emulation-name');
+    const fromSelect = document.getElementById('period-from-week');
+    const toSelect = document.getElementById('period-to-week');
+    const fromHocTotSelect = document.getElementById('period-from-hoctot');
+    const toHocTotSelect = document.getElementById('period-to-hoctot');
+
+    if (nameInput) nameInput.value = 'BẢNG TỔNG HỢP THI ĐUA 2011';
+    if (fromSelect) fromSelect.value = '1';
+    if (toSelect) toSelect.value = '11';
+    if (fromHocTotSelect) fromHocTotSelect.value = '7';
+    if (toHocTotSelect) toHocTotSelect.value = '11';
+
+    this.calculateAndRenderPeriodEmulation();
+    this.showToast('Đã nạp chuẩn số liệu Bảng Tổng Hợp Thi Đua 20/11 từ file Excel!', 'success');
+  }
+
+  getPeriodBonus(className) {
+    if (!this.periodBonusPoints) {
+      try {
+        const saved = localStorage.getItem('dshs_period_bonus_points');
+        this.periodBonusPoints = saved ? JSON.parse(saved) : {};
+      } catch (e) {
+        this.periodBonusPoints = {};
+      }
+    }
+    return parseFloat(this.periodBonusPoints[className]) || 0.0;
+  }
+
+  setPeriodBonus(className, points) {
+    if (!this.periodBonusPoints) this.periodBonusPoints = {};
+    const pts = parseFloat(points) || 0.0;
+    if (pts > 0) {
+      this.periodBonusPoints[className] = pts;
+    } else {
+      delete this.periodBonusPoints[className];
+    }
+    try {
+      localStorage.setItem('dshs_period_bonus_points', JSON.stringify(this.periodBonusPoints));
+    } catch (e) {}
+    this.calculateAndRenderPeriodEmulation();
+  }
+
+  promptPeriodBonus(className) {
+    this.requirePassword(() => {
+      const current = this.getPeriodBonus(className);
+      const input = prompt(`Nhập điểm cộng đợt thi đua cho lớp ${className} (hiện tại: +${current}đ):\n(Lưu ý: Để 0 nếu không có điểm cộng đợt)`, current || '0');
+      if (input !== null) {
+        const val = parseFloat(input);
+        if (!isNaN(val) && val >= 0) {
+          this.setPeriodBonus(className, val);
+          this.showToast(`Đã lưu điểm cộng đợt cho lớp ${className}: +${val}đ`, 'success');
+        } else {
+          this.showToast('Điểm cộng không hợp lệ!', 'error');
+        }
+      }
+    });
+  }
+
+  hasCustomPeriodPoints() {
+    if (!this.periodBonusPoints) {
+      try {
+        const saved = localStorage.getItem('dshs_period_bonus_points');
+        this.periodBonusPoints = saved ? JSON.parse(saved) : {};
+      } catch (e) {
+        this.periodBonusPoints = {};
+      }
+    }
+    return Object.keys(this.periodBonusPoints).length > 0;
+  }
+
+  getPeriodDateRange(fromWeek, toWeek, fromHocTot, toHocTot) {
     const f = parseInt(fromWeek, 10);
     const t = parseInt(toWeek, 10);
     const startStr = this.getWeekDateRange(f);
     const endStr = this.getWeekDateRange(t);
-    return `Tổng hợp số liệu từ Tuần ${String(f).padStart(2, '0')} đến Tuần ${String(t).padStart(2, '0')} (${startStr.split('đến')[0].trim()} đến ${endStr.includes('đến') ? endStr.split('đến')[1].trim() : endStr})`;
+    let txt = `Tổng hợp số liệu từ Tuần ${String(f).padStart(2, '0')} đến Tuần ${String(t).padStart(2, '0')} (${startStr.split('đến')[0].trim()} đến ${endStr.includes('đến') ? endStr.split('đến')[1].trim() : endStr})`;
+    if (fromHocTot && toHocTot) {
+      txt += ` - Phong trào giờ học tốt: Tuần ${String(fromHocTot).padStart(2, '0')} đến Tuần ${String(toHocTot).padStart(2, '0')}`;
+    }
+    return txt;
   }
 
-  calculatePeriodEmulationData(fromWeek, toWeek) {
+  calculatePeriodEmulationData(fromWeek, toWeek, fromHocTotWeek, toHocTotWeek) {
     let f = parseInt(fromWeek, 10);
     let t = parseInt(toWeek, 10);
     if (isNaN(f)) f = 1;
     if (isNaN(t)) t = f;
     if (f > t) { const tmp = f; f = t; t = tmp; }
 
+    let fHt = parseInt(fromHocTotWeek, 10);
+    let tHt = parseInt(toHocTotWeek, 10);
+    if (isNaN(fHt)) fHt = 7;
+    if (isNaN(tHt)) tHt = 11;
+    if (fHt > tHt) { const tmp = fHt; fHt = tHt; tHt = tmp; }
+
     const numWeeks = (t - f) + 1;
     const defaultClasses = window.DEFAULT_CLASSES || [];
 
     // Nạp kết quả tuần cho từng tuần trong khoảng
     const weeklyResults = {};
-    for (let w = f; w <= t; w++) {
+    for (let w = Math.min(f, fHt); w <= Math.max(t, tHt); w++) {
       weeklyResults[w] = this.calculateWeeklyEmulationRankings(w);
     }
 
+    // Nếu là khoảng tuần 1 đến 11 chuẩn đợt 20/11 có sẵn trong data_initial.js và chưa có custom bonus
+    const is2011Default = (f === 1 && t === 11 && fHt === 7 && tHt === 11 && window.DEFAULT_PERIOD_EMULATION_2011);
+    
     const aggregated = [];
 
     defaultClasses.forEach(c => {
       const cName = c.class;
-      let sumShl = 0;
+      const periodBonus = this.getPeriodBonus(cName); // Điểm cộng riêng theo đợt (mặc định 0.0)
+
+      if (is2011Default && periodBonus === 0) {
+        const defRow = window.DEFAULT_PERIOD_EMULATION_2011.classes.find(x => x.className === cName);
+        if (defRow) {
+          aggregated.push({
+            ...defRow,
+            diemCong: 0,
+            bonusDetails: []
+          });
+          return;
+        }
+      }
+
+      let sumHocTot = 0;
       let sumTot = 0;
       let sumGioA = 0;
       let sumGioB = 0;
@@ -4522,17 +4650,24 @@ class DisciplineApp {
       let sumGioD = 0;
       let sumTongTiet = 0;
       let sumHsVang = 0;
-
-      let sumTbHocTap = 0;
       let sumTbNenNep = 0;
-      let sumBonus = 0;
-      const bonusDetails = [];
 
+      // Tính giờ học tốt theo khoảng tuần quy định (ví dụ tuần 7 đến 11)
+      for (let w = fHt; w <= tHt; w++) {
+        const weekRanked = weeklyResults[w];
+        const classRow = weekRanked ? weekRanked.find(x => x.className === cName) : null;
+        if (classRow) {
+          // Tuần 9 mẫu biểu có giờ ở cột G (gioA), các tuần khác ở cột F (tot)
+          const weekHours = (w === 9 && classRow.tot === 0 && classRow.gioA > 0) ? classRow.gioA : (classRow.tot || 0);
+          sumHocTot += weekHours;
+        }
+      }
+
+      // Tổng hợp các chỉ số chung từ tuần f đến t
       for (let w = f; w <= t; w++) {
         const weekRanked = weeklyResults[w];
         const classRow = weekRanked ? weekRanked.find(x => x.className === cName) : null;
         if (classRow) {
-          sumShl += classRow.shl || 0;
           sumTot += classRow.tot || 0;
           sumGioA += classRow.gioA || 0;
           sumGioB += classRow.gioB || 0;
@@ -4540,25 +4675,11 @@ class DisciplineApp {
           sumGioD += classRow.gioD || 0;
           sumTongTiet += classRow.tongTiet || 0;
           sumHsVang += classRow.hsVang || 0;
-
-          sumTbHocTap += classRow.diemTbHocTap || 0;
-          // Rule 3: điểm trung bình 15' tính bằng điểm trung bình nề nếp của các tuần
           sumTbNenNep += classRow.tbNenNep || 0;
-
-          // Rule 4: điểm cộng nếu có
-          const b = this.getBonusPoints(w, cName);
-          if (b > 0) {
-            sumBonus += b;
-            const bList = this.getBonusPointsList(w).filter(x => x.className === cName);
-            bList.forEach(item => {
-              bonusDetails.push({ week: w, points: item.points, reason: item.reason });
-            });
-          }
         }
       }
 
-      // Rule 1: Tổng số giờ, tổng tiết, học sinh vắng
-      const shl = Math.round(sumShl * 10) / 10;
+      const hocTot = sumHocTot;
       const tot = sumTot;
       const gioA = sumGioA;
       const gioB = sumGioB;
@@ -4567,41 +4688,44 @@ class DisciplineApp {
       const tongTiet = sumTongTiet;
       const hsVang = sumHsVang;
 
-      // Rule 2: Điểm trung bình học tập = Trung bình cộng Đ.TB học tập các tuần
-      const diemTbHocTap = Math.round((sumTbHocTap / numWeeks) * 100) / 100;
+      // Điểm TB học tập tính theo công thức chuẩn: (tot*15 + A*10 + B*5 + C*0 + D*-5) / tổng tiết
+      let diemTbHocTap = 10.0;
+      if (tongTiet > 0) {
+        diemTbHocTap = ((tot * 15) + (gioA * 10) + (gioB * 5) + (gioC * 0) + (gioD * -5)) / tongTiet;
+      }
 
-      // Rule 3: Điểm trung bình 15' = Trung bình cộng nề nếp các tuần
+      // Điểm trung bình 15' = trung bình nề nếp các tuần
       const diem15 = Math.round((sumTbNenNep / numWeeks) * 100) / 100;
 
-      // Rule 4: Điểm TB NN = Điểm 15' + Điểm cộng nếu có (ô điểm trừ sửa thành ô điểm cộng)
-      const diemCong = Math.round(sumBonus * 10) / 10;
+      // Điểm cộng đợt: KHÔNG cộng dồn từ tuần, lấy điểm khai báo riêng theo đợt
+      const diemCong = periodBonus;
       const tbNenNep = Math.round((diem15 + diemCong) * 100) / 100;
 
-      // Rule 5: Trung bình chung = (TB Học tập + TB Nền nếp) / 2
-      const tbChung = Math.round(((diemTbHocTap + tbNenNep) / 2) * 100) / 100;
+      // TB Chung = (TB Học tập + TB Nền nếp) / 2
+      const tbChung = Math.round(((diemTbHocTap + tbNenNep) / 2) * 1000) / 1000;
 
-      // Xếp loại chuẩn
-      let xepLoai = 'Kém';
+      // Xếp loại
+      let xepLoai = 'Yếu';
       if (tbChung >= 9.9) xepLoai = 'X sắc';
       else if (tbChung >= 8.5) xepLoai = 'Giỏi';
       else if (tbChung >= 7.0) xepLoai = 'Khá';
       else if (tbChung >= 5.0) xepLoai = 'T.bình';
-      else if (tbChung >= 3.5) xepLoai = 'Yếu';
 
       aggregated.push({
         stt: c.stt,
         className: cName,
         gvcn: c.gvcn,
-        shl, tot, gioA, gioB, gioC, gioD,
+        hocTot,
+        tot, gioA, gioB, gioC, gioD,
         tongTiet,
-        diemTbHocTap,
+        diemTbHocTap: Math.round(diemTbHocTap * 1000) / 1000,
         diem15,
         diemCong,
         tbNenNep,
         hsVang,
         tbChung,
         xepLoai,
-        bonusDetails,
+        bonusDetails: [],
         viThuHocTap: 1,
         viThuNenNep: 1,
         viThuVang: 1,
@@ -4609,69 +4733,73 @@ class DisciplineApp {
       });
     });
 
-    // XẾP HẠNG (RANK) CHUẨN RANK() EXCEL
-    // A. Vị thứ học tập
-    const sortedHT = [...aggregated].sort((a, b) => b.diemTbHocTap - a.diemTbHocTap);
-    for (let i = 0; i < sortedHT.length; i++) {
-      const match = aggregated.find(x => x.className === sortedHT[i].className);
-      if (!match) continue;
-      if (i === 0) match.viThuHocTap = 1;
-      else {
-        const prev = sortedHT[i - 1];
-        match.viThuHocTap = Math.abs(sortedHT[i].diemTbHocTap - prev.diemTbHocTap) < 0.001
-          ? aggregated.find(x => x.className === prev.className).viThuHocTap
-          : i + 1;
+    // Nếu không phải default 2011 không có bonus, ta tính xếp hạng RANK()
+    if (!is2011Default || this.hasCustomPeriodPoints()) {
+      // A. Vị thứ học tập
+      const sortedHT = [...aggregated].sort((a, b) => b.diemTbHocTap - a.diemTbHocTap);
+      for (let i = 0; i < sortedHT.length; i++) {
+        const match = aggregated.find(x => x.className === sortedHT[i].className);
+        if (!match) continue;
+        if (i === 0) match.viThuHocTap = 1;
+        else {
+          const prev = sortedHT[i - 1];
+          match.viThuHocTap = Math.abs(sortedHT[i].diemTbHocTap - prev.diemTbHocTap) < 0.0001
+            ? aggregated.find(x => x.className === prev.className).viThuHocTap
+            : i + 1;
+        }
+      }
+
+      // B. Vị thứ nền nếp
+      const sortedNN = [...aggregated].sort((a, b) => b.tbNenNep - a.tbNenNep);
+      for (let i = 0; i < sortedNN.length; i++) {
+        const match = aggregated.find(x => x.className === sortedNN[i].className);
+        if (!match) continue;
+        if (i === 0) match.viThuNenNep = 1;
+        else {
+          const prev = sortedNN[i - 1];
+          match.viThuNenNep = Math.abs(sortedNN[i].tbNenNep - prev.tbNenNep) < 0.0001
+            ? aggregated.find(x => x.className === prev.className).viThuNenNep
+            : i + 1;
+        }
+      }
+
+      // C. Vị thứ vắng (ít vắng hơn -> xếp trước)
+      const sortedVang = [...aggregated].sort((a, b) => a.hsVang - b.hsVang);
+      for (let i = 0; i < sortedVang.length; i++) {
+        const match = aggregated.find(x => x.className === sortedVang[i].className);
+        if (!match) continue;
+        if (i === 0) match.viThuVang = 1;
+        else {
+          const prev = sortedVang[i - 1];
+          match.viThuVang = sortedVang[i].hsVang === prev.hsVang
+            ? aggregated.find(x => x.className === prev.className).viThuVang
+            : i + 1;
+        }
+      }
+
+      // D. Vị thứ chung đợt
+      const sortedChung = [...aggregated].sort((a, b) => b.tbChung - a.tbChung);
+      for (let i = 0; i < sortedChung.length; i++) {
+        const match = aggregated.find(x => x.className === sortedChung[i].className);
+        if (!match) continue;
+        if (i === 0) match.viThuChung = 1;
+        else {
+          const prev = sortedChung[i - 1];
+          match.viThuChung = Math.abs(sortedChung[i].tbChung - prev.tbChung) < 0.0001
+            ? aggregated.find(x => x.className === prev.className).viThuChung
+            : i + 1;
+        }
       }
     }
 
-    // B. Vị thứ nền nếp
-    const sortedNN = [...aggregated].sort((a, b) => b.tbNenNep - a.tbNenNep);
-    for (let i = 0; i < sortedNN.length; i++) {
-      const match = aggregated.find(x => x.className === sortedNN[i].className);
-      if (!match) continue;
-      if (i === 0) match.viThuNenNep = 1;
-      else {
-        const prev = sortedNN[i - 1];
-        match.viThuNenNep = Math.abs(sortedNN[i].tbNenNep - prev.tbNenNep) < 0.001
-          ? aggregated.find(x => x.className === prev.className).viThuNenNep
-          : i + 1;
-      }
-    }
-
-    // C. Vị thứ vắng (ít vắng hơn -> xếp trên)
-    const sortedVang = [...aggregated].sort((a, b) => a.hsVang - b.hsVang);
-    for (let i = 0; i < sortedVang.length; i++) {
-      const match = aggregated.find(x => x.className === sortedVang[i].className);
-      if (!match) continue;
-      if (i === 0) match.viThuVang = 1;
-      else {
-        const prev = sortedVang[i - 1];
-        match.viThuVang = sortedVang[i].hsVang === prev.hsVang
-          ? aggregated.find(x => x.className === prev.className).viThuVang
-          : i + 1;
-      }
-    }
-
-    // D. Vị thứ chung đợt
-    const sortedChung = [...aggregated].sort((a, b) => b.tbChung - a.tbChung);
-    for (let i = 0; i < sortedChung.length; i++) {
-      const match = aggregated.find(x => x.className === sortedChung[i].className);
-      if (!match) continue;
-      if (i === 0) match.viThuChung = 1;
-      else {
-        const prev = sortedChung[i - 1];
-        match.viThuChung = Math.abs(sortedChung[i].tbChung - prev.tbChung) < 0.001
-          ? aggregated.find(x => x.className === prev.className).viThuChung
-          : i + 1;
-      }
-    }
-
-    // Sắp xếp danh sách hiển thị theo thứ tự lớp STT 1 -> 29 (bảo toàn thứ tự lớp)
+    // Sắp xếp theo STT lớp 1 -> 29
     aggregated.sort((a, b) => a.stt - b.stt);
 
     return {
       fromWeek: f,
       toWeek: t,
+      fromHocTotWeek: fHt,
+      toHocTotWeek: tHt,
       numWeeks,
       classes: aggregated
     };
@@ -4682,6 +4810,8 @@ class DisciplineApp {
     const nameInput = document.getElementById('period-emulation-name');
     const fromSelect = document.getElementById('period-from-week');
     const toSelect = document.getElementById('period-to-week');
+    const fromHocTotSelect = document.getElementById('period-from-hoctot');
+    const toHocTotSelect = document.getElementById('period-to-hoctot');
     const tbody = document.getElementById('period-emulation-table-body');
     const tfoot = document.getElementById('period-emulation-table-foot');
 
@@ -4689,7 +4819,9 @@ class DisciplineApp {
 
     const periodName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Đợt Thi Đua';
     const fromW = parseInt(fromSelect.value, 10) || 1;
-    const toW = parseInt(toSelect.value, 10) || this.currentWeek;
+    const toW = parseInt(toSelect.value, 10) || 11;
+    const fromHt = parseInt(fromHocTotSelect ? fromHocTotSelect.value : 7, 10) || 7;
+    const toHt = parseInt(toHocTotSelect ? toHocTotSelect.value : 11, 10) || 11;
 
     const bannerTitle = document.getElementById('period-banner-title');
     const bannerDates = document.getElementById('period-banner-dates');
@@ -4697,11 +4829,11 @@ class DisciplineApp {
     const tableTitle = document.getElementById('period-table-title');
 
     if (bannerTitle) bannerTitle.textContent = `BẢNG TỔNG HỢP THI ĐUA ${periodName.toUpperCase()}`;
-    if (bannerDates) bannerDates.textContent = this.getPeriodDateRange(fromW, toW);
+    if (bannerDates) bannerDates.textContent = this.getPeriodDateRange(fromW, toW, fromHt, toHt);
     if (weeksBadge) weeksBadge.textContent = `Tổng hợp ${Math.abs(toW - fromW) + 1} tuần (T${String(fromW).padStart(2, '0')} - T${String(toW).padStart(2, '0')})`;
     if (tableTitle) tableTitle.textContent = `BẢNG TỔNG HỢP THI ĐUA 29 LỚP - ${periodName.toUpperCase()}`;
 
-    const data = this.calculatePeriodEmulationData(fromW, toW);
+    const data = this.calculatePeriodEmulationData(fromW, toW, fromHt, toHt);
     const classes = data.classes;
 
     tbody.innerHTML = classes.map(r => {
@@ -4717,8 +4849,8 @@ class DisciplineApp {
       else if (r.xepLoai === 'T.bình') xepLoaiClass = 'bg-rose-100 text-rose-900 border-rose-300 font-semibold';
 
       const diemCongBadge = r.diemCong > 0
-        ? `<span class="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-300 rounded font-bold text-xs" title="Được cộng ${r.diemCong}đ toàn đợt">+${r.diemCong.toFixed(1)}đ</span>`
-        : `<span class="text-slate-400 font-medium">-</span>`;
+        ? `<button type="button" onclick="window.app.promptPeriodBonus('${r.className}')" class="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-300 rounded font-bold text-xs cursor-pointer hover:bg-amber-100" title="Điểm cộng đợt: +${r.diemCong.toFixed(1)}đ. Bấm để sửa">+${r.diemCong.toFixed(1)}đ</button>`
+        : `<button type="button" onclick="window.app.promptPeriodBonus('${r.className}')" class="px-2 py-0.5 text-slate-400 hover:text-slate-600 rounded text-xs cursor-pointer hover:bg-slate-100" title="Bấm để khai báo điểm cộng đợt">-</button>`;
 
       return `
         <tr class="hover:bg-slate-50/80 transition border-b border-slate-100 text-slate-800">
@@ -4726,7 +4858,7 @@ class DisciplineApp {
           <td class="p-2 text-center font-extrabold text-slate-900 bg-slate-50/60">${r.className}</td>
           <td class="p-2 font-medium text-slate-700 text-xs truncate max-w-[150px]" title="${r.gvcn}">${r.gvcn}</td>
           
-          <td class="p-2 text-center bg-blue-50/30 font-semibold">${r.shl}</td>
+          <td class="p-2 text-center font-black text-amber-950 bg-amber-50/60 border-x border-amber-100">${r.hocTot}</td>
           <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.tot}</td>
           <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.gioA}</td>
           <td class="p-2 text-center bg-indigo-50/20 font-semibold">${r.gioB}</td>
@@ -4758,13 +4890,13 @@ class DisciplineApp {
 
     // Dòng tổng cộng Footer
     if (tfoot) {
+      const totalHocTot = classes.reduce((s, r) => s + (r.hocTot || 0), 0);
       const totalLessons = classes.reduce((s, r) => s + r.tongTiet, 0);
       const totalTot = classes.reduce((s, r) => s + r.tot, 0);
       const totalA = classes.reduce((s, r) => s + r.gioA, 0);
       const totalB = classes.reduce((s, r) => s + r.gioB, 0);
       const totalC = classes.reduce((s, r) => s + r.gioC, 0);
       const totalD = classes.reduce((s, r) => s + r.gioD, 0);
-      const totalShl = classes.reduce((s, r) => s + r.shl, 0);
       const totalAbsences = classes.reduce((s, r) => s + r.hsVang, 0);
       const avgHt = (classes.reduce((s, r) => s + r.diemTbHocTap, 0) / 29).toFixed(2);
       const avgNn = (classes.reduce((s, r) => s + r.tbNenNep, 0) / 29).toFixed(2);
@@ -4773,7 +4905,7 @@ class DisciplineApp {
       tfoot.innerHTML = `
         <tr class="bg-slate-200/80 text-slate-900 font-extrabold text-xs">
           <td colspan="3" class="p-2.5 text-center uppercase tracking-wider">TỔNG CỘNG TOÀN TRƯỜNG</td>
-          <td class="p-2.5 text-center text-blue-900">${Math.round(totalShl * 10) / 10}</td>
+          <td class="p-2.5 text-center text-amber-950 font-black bg-amber-200/50">${totalHocTot}</td>
           <td class="p-2.5 text-center text-indigo-900">${totalTot}</td>
           <td class="p-2.5 text-center text-emerald-800">${totalA}</td>
           <td class="p-2.5 text-center text-blue-800">${totalB}</td>
@@ -4801,21 +4933,20 @@ class DisciplineApp {
           <div class="space-y-1.5">
             <p class="font-bold text-slate-800 flex items-center gap-1.5 mb-1">
               <i data-lucide="gift" class="w-3.5 h-3.5 text-amber-600"></i>
-              <span>Danh sách các lớp có điểm cộng thưởng trong đợt thi đua:</span>
+              <span>Danh sách các lớp có điểm cộng thưởng khai báo trong đợt thi đua:</span>
             </p>
             ${allBonusClasses.map(b => {
-              const details = b.bonusDetails.map(d => `Tuần ${d.week}: +${d.points}đ (${d.reason || 'thực hiện công trình tự giác'})`).join('; ');
               return `
                 <div class="flex items-start gap-2 font-medium text-slate-800 text-xs">
                   <span class="text-amber-600 font-bold">•</span>
-                  <span><strong>Lớp ${b.className}:</strong> Tổng cộng <strong>+${b.diemCong.toFixed(1)}đ</strong>. Chi tiết: <em>${details}</em></span>
+                  <span><strong>Lớp ${b.className}:</strong> Điểm cộng đợt: <strong>+${b.diemCong.toFixed(1)}đ</strong></span>
                 </div>
               `;
             }).join('')}
           </div>
         `;
       } else {
-        notesContent.innerHTML = `<p class="text-slate-400 italic text-xs">Trong đợt thi đua này không có lớp nào được cộng điểm thưởng.</p>`;
+        notesContent.innerHTML = `<p class="text-slate-400 italic text-xs">Trong đợt thi đua này không có điểm cộng thưởng riêng.</p>`;
       }
     }
 
@@ -4841,25 +4972,30 @@ class DisciplineApp {
     const nameInput = document.getElementById('period-emulation-name');
     const fromSelect = document.getElementById('period-from-week');
     const toSelect = document.getElementById('period-to-week');
+    const fromHocTotSelect = document.getElementById('period-from-hoctot');
+    const toHocTotSelect = document.getElementById('period-to-hoctot');
+
     const periodName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Đợt Thi Đua';
     const fromW = parseInt(fromSelect ? fromSelect.value : 1, 10) || 1;
-    const toW = parseInt(toSelect ? toSelect.value : this.currentWeek, 10) || this.currentWeek;
+    const toW = parseInt(toSelect ? toSelect.value : 11, 10) || 11;
+    const fromHt = parseInt(fromHocTotSelect ? fromHocTotSelect.value : 7, 10) || 7;
+    const toHt = parseInt(toHocTotSelect ? toHocTotSelect.value : 11, 10) || 11;
 
-    const data = this.calculatePeriodEmulationData(fromW, toW);
+    const data = this.calculatePeriodEmulationData(fromW, toW, fromHt, toHt);
     const classes = data.classes;
 
-    // Chuẩn bị Sheet dữ liệu
+    // Chuẩn bị Sheet dữ liệu chuẩn 22 cột như Sheet 2011 Excel
     const wsData = [
       ['SỞ GIÁO DỤC VÀ ĐÀO TẠO ĐĂK LĂK'],
       ['TRƯỜNG THPT SỐ 1 LÊ HỒNG PHONG'],
       [''],
       [`BẢNG TỔNG HỢP THI ĐUA ${periodName.toUpperCase()}`],
-      [`${this.getPeriodDateRange(fromW, toW)}`],
+      [`${this.getPeriodDateRange(fromW, toW, fromHt, toHt)}`],
       [''],
       // Header 1
-      ['TT', 'LỚP', 'GVCN', '', '', 'HỌC TẬP', '', '', '', '', '', '', '', 'NỀ NẾP', '', '', '', 'HS VẮNG', '', 'TỔNG HỢP CHUNG', '', ''],
+      ['TT', 'LỚP', 'HỌ VÀ', 'TÊN', 'HỌC TỐT', 'HỌC TẬP', '', '', '', '', '', '', '', 'NỀ NẾP', '', '', '', 'HS VẮNG', '', 'TỔNG HỢP CHUNG', '', ''],
       // Header 2
-      ['', '', '', '', 'SHL', 'Tốt', 'A', 'B', 'C', 'D', 'Tổng tiết', 'Điểm TB', 'Vị thứ', "15' (TB)", 'Điểm cộng', 'TB NN', 'Vị thứ', 'Tổng', 'Vị thứ', 'TB Chung', 'Xếp loại', 'Vị thứ']
+      ['', '', '', '', '', 'Tốt', 'A', 'B', 'C', 'D', 'Tổng tiết', 'Điểm TB', 'Vị thứ', "15' (TB)", 'Điểm cộng', 'TB NN', 'Vị thứ', 'Tổng', 'Vị thứ', 'TB Chung', 'Xếp loại', 'Vị thứ']
     ];
 
     classes.forEach(r => {
@@ -4872,7 +5008,7 @@ class DisciplineApp {
         r.className,
         ho,
         ten,
-        r.shl,
+        r.hocTot,
         r.tot,
         r.gioA,
         r.gioB,
@@ -4894,13 +5030,13 @@ class DisciplineApp {
     });
 
     // Dòng tổng kết
+    const totalHocTot = classes.reduce((s, r) => s + (r.hocTot || 0), 0);
     const totalLessons = classes.reduce((s, r) => s + r.tongTiet, 0);
     const totalTot = classes.reduce((s, r) => s + r.tot, 0);
     const totalA = classes.reduce((s, r) => s + r.gioA, 0);
     const totalB = classes.reduce((s, r) => s + r.gioB, 0);
     const totalC = classes.reduce((s, r) => s + r.gioC, 0);
     const totalD = classes.reduce((s, r) => s + r.gioD, 0);
-    const totalShl = classes.reduce((s, r) => s + r.shl, 0);
     const totalAbsences = classes.reduce((s, r) => s + r.hsVang, 0);
     const avgHt = Math.round((classes.reduce((s, r) => s + r.diemTbHocTap, 0) / 29) * 100) / 100;
     const avgNn = Math.round((classes.reduce((s, r) => s + r.tbNenNep, 0) / 29) * 100) / 100;
@@ -4908,7 +5044,7 @@ class DisciplineApp {
 
     wsData.push([
       '', 'TỔNG CỘNG', '', '',
-      Math.round(totalShl * 10) / 10,
+      totalHocTot,
       totalTot, totalA, totalB, totalC, totalD,
       totalLessons, avgHt, '', '', '', avgNn, '',
       totalAbsences, '', avgChung, '', ''
@@ -4924,7 +5060,8 @@ class DisciplineApp {
       { s: { r: 6, c: 0 }, e: { r: 7, c: 0 } },
       { s: { r: 6, c: 1 }, e: { r: 7, c: 1 } },
       { s: { r: 6, c: 2 }, e: { r: 7, c: 3 } },
-      { s: { r: 6, c: 4 }, e: { r: 6, c: 12 } },
+      { s: { r: 6, c: 4 }, e: { r: 7, c: 4 } },
+      { s: { r: 6, c: 5 }, e: { r: 6, c: 12 } },
       { s: { r: 6, c: 13 }, e: { r: 6, c: 16 } },
       { s: { r: 6, c: 17 }, e: { r: 6, c: 18 } },
       { s: { r: 6, c: 19 }, e: { r: 6, c: 21 } }
@@ -4943,21 +5080,26 @@ class DisciplineApp {
     const nameInput = document.getElementById('period-emulation-name');
     const fromSelect = document.getElementById('period-from-week');
     const toSelect = document.getElementById('period-to-week');
+    const fromHocTotSelect = document.getElementById('period-from-hoctot');
+    const toHocTotSelect = document.getElementById('period-to-hoctot');
+
     const periodName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Đợt Thi Đua';
     const fromW = parseInt(fromSelect ? fromSelect.value : 1, 10) || 1;
-    const toW = parseInt(toSelect ? toSelect.value : this.currentWeek, 10) || this.currentWeek;
+    const toW = parseInt(toSelect ? toSelect.value : 11, 10) || 11;
+    const fromHt = parseInt(fromHocTotSelect ? fromHocTotSelect.value : 7, 10) || 7;
+    const toHt = parseInt(toHocTotSelect ? toHocTotSelect.value : 11, 10) || 11;
 
-    const data = this.calculatePeriodEmulationData(fromW, toW);
+    const data = this.calculatePeriodEmulationData(fromW, toW, fromHt, toHt);
     const classes = data.classes;
 
     let md = `### BẢNG TỔNG HỢP THI ĐUA ${periodName.toUpperCase()}\n`;
-    md += `*${this.getPeriodDateRange(fromW, toW)}*\n\n`;
-    md += `| Hạng | Lớp | GVCN | SHL | Tốt | A | B | C | D | Tổng Tiết | Đ.TB Học Tập | 15' (TB) | Điểm Cộng | TB Nền Nếp | Vắng | TB Chung | Xếp Loại |\n`;
+    md += `*${this.getPeriodDateRange(fromW, toW, fromHt, toHt)}*\n\n`;
+    md += `| Hạng | Lớp | GVCN | HỌC TỐT | Tốt | A | B | C | D | Tổng Tiết | Đ.TB Học Tập | 15' (TB) | Điểm Cộng | TB Nền Nếp | Vắng | TB Chung | Xếp Loại |\n`;
     md += `|:---:|:---:|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|\n`;
 
     const sorted = [...classes].sort((a, b) => a.viThuChung - b.viThuChung);
     sorted.forEach(r => {
-      md += `| ${r.viThuChung} | ${r.className} | ${r.gvcn} | ${r.shl} | ${r.tot} | ${r.gioA} | ${r.gioB} | ${r.gioC} | ${r.gioD} | ${r.tongTiet} | ${r.diemTbHocTap.toFixed(2)} | ${r.diem15.toFixed(2)} | +${r.diemCong.toFixed(1)} | ${r.tbNenNep.toFixed(2)} | ${r.hsVang} | ${r.tbChung.toFixed(2)} | ${r.xepLoai} |\n`;
+      md += `| ${r.viThuChung} | ${r.className} | ${r.gvcn} | ${r.hocTot} | ${r.tot} | ${r.gioA} | ${r.gioB} | ${r.gioC} | ${r.gioD} | ${r.tongTiet} | ${r.diemTbHocTap.toFixed(2)} | ${r.diem15.toFixed(2)} | +${r.diemCong.toFixed(1)} | ${r.tbNenNep.toFixed(2)} | ${r.hsVang} | ${r.tbChung.toFixed(2)} | ${r.xepLoai} |\n`;
     });
 
     navigator.clipboard.writeText(md).then(() => {
@@ -8068,7 +8210,7 @@ class DisciplineApp {
 
   purgeObsoleteCache() {
     try {
-      const CURRENT_STORAGE_VER = '2.4.0_GAS_STANDARD';
+      const CURRENT_STORAGE_VER = '2.4.1_PERIOD_HOCTOT_SYNC';
       if (typeof localStorage === 'undefined') return;
 
       const savedVer = localStorage.getItem('dshs_storage_version');
@@ -8097,7 +8239,7 @@ class DisciplineApp {
       }
       localStorage.setItem('dshs_cloud_url', OFFICIAL_GAS_ENDPOINT);
 
-      // 3. Nếu phiên bản lưu trữ chưa được nâng cấp lên 2.4.0_GAS_STANDARD:
+      // 3. Nếu phiên bản lưu trữ chưa được nâng cấp lên 2.4.1_PERIOD_HOCTOT_SYNC:
       // Tự động làm mới cache thi đua để nhận đủ 12 tuần chính thức từ file mẫu
       if (savedVer !== CURRENT_STORAGE_VER) {
         console.log('🔄 Nâng cấp bộ nhớ đệm hệ thống lên phiên bản:', CURRENT_STORAGE_VER);

@@ -1040,20 +1040,33 @@
           <div class="flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-2">
               <span class="text-xs font-bold text-slate-700">Tên đợt:</span>
-              <input type="text" id="period-emulation-name" value="Đợt Thi Đua 20/11"
-                     class="text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-48 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              <input type="text" id="period-emulation-name" value="BẢNG TỔNG HỢP THI ĐUA 2011"
+                     class="text-xs font-bold bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 w-52 focus:outline-none focus:ring-2 focus:ring-blue-500"
                      placeholder="VD: Đợt 20/11, Học kỳ 1...">
             </div>
 
             <div class="flex items-center gap-2">
               <span class="text-xs font-bold text-slate-700">Từ tuần:</span>
-              <select id="period-from-week" class="text-xs font-bold bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+              <select id="period-from-week" class="text-xs font-bold bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
               </select>
             </div>
 
             <div class="flex items-center gap-2">
               <span class="text-xs font-bold text-slate-700">Đến tuần:</span>
-              <select id="period-to-week" class="text-xs font-bold bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+              <select id="period-to-week" class="text-xs font-bold bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+              </select>
+            </div>
+
+            <!-- TỔNG HỢP GIỜ HỌC TỐT -->
+            <div class="flex items-center gap-2 border-l border-slate-200 pl-3">
+              <span class="text-xs font-bold text-amber-700 flex items-center gap-1" title="Khoảng tuần phát động phong trào Giờ học tốt">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i>
+                <span>Giờ học tốt từ:</span>
+              </span>
+              <select id="period-from-hoctot" class="text-xs font-bold bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-2 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer">
+              </select>
+              <span class="text-xs font-bold text-amber-700">đến:</span>
+              <select id="period-to-hoctot" class="text-xs font-bold bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-2 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer">
               </select>
             </div>
 
@@ -1061,6 +1074,14 @@
                     class="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-xs cursor-pointer">
               <i data-lucide="calculator" class="w-3.5 h-3.5"></i>
               <span>Tổng Hợp Số Liệu</span>
+            </button>
+
+            <!-- Preset 20/11 -->
+            <button type="button" id="btn-preset-2011" onclick="window.app.loadPreset2011()"
+                    class="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-black rounded-lg transition shadow-xs cursor-pointer"
+                    title="Nạp bảng thi đua Đợt 20/11 chuẩn 100% file Excel">
+              <i data-lucide="award" class="w-3.5 h-3.5"></i>
+              <span>Đợt 20/11 Chuẩn Excel</span>
             </button>
           </div>
 
@@ -1089,10 +1110,10 @@
                 <span>BAN NỀN NẾP & THI ĐUA</span>
               </div>
               <h2 id="period-banner-title" class="text-xl md:text-2xl font-extrabold tracking-tight mt-1 text-white">
-                BẢNG TỔNG HỢP THI ĐUA ĐỢT 20/11
+                BẢNG TỔNG HỢP THI ĐUA 2011
               </h2>
               <p id="period-banner-dates" class="text-xs md:text-sm text-blue-200 font-medium mt-1">
-                Tổng hợp số liệu từ Tuần 01 đến Tuần 08 (Cộng dồn số giờ, trung bình học tập & nề nếp)
+                Tổng hợp số liệu từ Tuần 01 đến Tuần 11 (271 tiết, phong trào học tốt Tuần 07 đến Tuần 11)
               </p>
             </div>
             
@@ -1102,11 +1123,13 @@
                 <span>Quy tắc tính Bảng Tổng hợp Đợt:</span>
               </p>
               <p class="mt-1 leading-relaxed text-[11px] text-slate-300">
-                • <strong>Số giờ & Vắng:</strong> Cộng tổng dồn từ tuần bắt đầu đến tuần kết thúc.<br>
-                • <strong>Đ.TB Học tập:</strong> Trung bình cộng điểm TB học tập của các tuần.<br>
-                • <strong>Đ.TB 15':</strong> Trung bình cộng điểm nề nếp của các tuần.<br>
-                • <strong>Điểm TB Nền nếp:</strong> Điểm TB 15' + Điểm cộng (thay thế ô điểm trừ).<br>
-                • <strong>Điểm TB Chung:</strong> Trung bình cộng điểm học tập và nề nếp: (TB Học tập + TB Nền nếp) / 2.
+                • <strong>Giờ học tốt:</strong> Tổng số giờ Tốt trong khoảng tuần phát động học tốt.<br>
+                • <strong>Số giờ & Vắng:</strong> Tổng các tuần từ tuần bắt đầu đến tuần kết thúc đợt.<br>
+                • <strong>Đ.TB Học tập:</strong> Điểm TB học tập toàn đợt theo trọng số tổng tiết.<br>
+                • <strong>Đ.TB 15':</strong> Trung bình cộng điểm nề nếp 15' của các tuần.<br>
+                • <strong>Điểm cộng đợt:</strong> Khai báo riêng cho đợt thi đua (không cộng dồn từ tuần).<br>
+                • <strong>Điểm TB Nền nếp:</strong> Điểm TB 15' + Điểm cộng đợt.<br>
+                • <strong>Điểm TB Chung:</strong> (Đ.TB Học tập + TB Nền nếp) / 2.
               </p>
             </div>
           </div>
@@ -1121,12 +1144,12 @@
               </div>
               <div>
                 <h3 class="font-extrabold text-slate-900 text-sm" id="period-table-title">BẢNG TỔNG HỢP THI ĐUA 29 LỚP TOÀN ĐỢT</h3>
-                <p class="text-[11px] text-slate-500">Cộng dồn giờ học, trung bình cộng điểm học tập, trung bình nề nếp và cộng thưởng</p>
+                <p class="text-[11px] text-slate-500">Tổng hợp giờ học tốt, điểm học tập, nề nếp và xếp loại thi đua toàn đợt</p>
               </div>
             </div>
 
             <span id="period-weeks-count-badge" class="px-3 py-1 bg-blue-100 text-blue-800 text-xs font-extrabold rounded-full border border-blue-200">
-              Tổng hợp 8 tuần
+              Tổng hợp 11 tuần (271 tiết)
             </span>
           </div>
 
@@ -1137,34 +1160,34 @@
                   <th rowspan="2" class="p-2.5 text-center border-r border-slate-200 w-10">TT</th>
                   <th rowspan="2" class="p-2.5 text-center border-r border-slate-200 w-16 bg-slate-200/50">Lớp</th>
                   <th rowspan="2" class="p-2.5 text-left border-r border-slate-200 min-w-[140px]">GVCN</th>
+                  <th rowspan="2" class="p-2.5 text-center border-r border-amber-200 bg-amber-100/80 text-amber-950 font-black" title="Tổng giờ học tốt từ tuần ... đến tuần ...">HỌC TỐT</th>
                   
-                  <th colspan="8" class="p-2 text-center bg-indigo-50 text-indigo-900 border-r border-indigo-100 font-extrabold">HỌC TẬP (Tổng giờ & Điểm TB)</th>
+                  <th colspan="7" class="p-2 text-center bg-indigo-50 text-indigo-900 border-r border-indigo-100 font-extrabold">HỌC TẬP (Tổng giờ & Điểm TB)</th>
                   <th colspan="4" class="p-2 text-center bg-rose-50 text-rose-900 border-r border-rose-100 font-extrabold">NỀ NẾP (TB 15' & Điểm cộng)</th>
                   <th colspan="2" class="p-2 text-center bg-slate-100 text-slate-800 border-r border-slate-200 font-extrabold">HS VẮNG</th>
                   <th colspan="3" class="p-2 text-center bg-emerald-50 text-emerald-950 font-extrabold">TỔNG HỢP CHUNG</th>
                 </tr>
 
                 <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-[10px]">
-                  <th class="p-2 text-center border-r border-slate-200 bg-blue-50/40">SHL</th>
                   <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">Tốt</th>
                   <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">A</th>
                   <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">B</th>
                   <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">C</th>
                   <th class="p-2 text-center border-r border-slate-100 bg-indigo-50/20">D</th>
-                  <th class="p-2 text-center border-r border-slate-200 bg-indigo-100/60 font-bold text-indigo-900">Tổng</th>
-                  <th class="p-2 text-center border-r border-slate-200 bg-indigo-100/80 font-extrabold text-indigo-950">Đ.TB</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-indigo-100/60 font-bold text-indigo-900">Tổng tiết</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-indigo-100/80 font-extrabold text-indigo-950">Điểm TB</th>
 
                   <th class="p-2 text-center border-r border-slate-100 bg-rose-50/30">15' (TB)</th>
-                  <th class="p-2 text-center border-r border-slate-100 bg-amber-50 text-amber-700 font-bold">Điểm Cộng</th>
+                  <th class="p-2 text-center border-r border-slate-100 bg-amber-50 text-amber-800 font-bold cursor-pointer hover:bg-amber-100" title="Điểm cộng đợt thi đua (Click vào ô lớp để khai báo)">Điểm Cộng</th>
                   <th class="p-2 text-center border-r border-slate-200 bg-rose-100/60 font-extrabold text-rose-950">TB NN</th>
                   <th class="p-2 text-center border-r border-slate-200 bg-rose-100/40 font-bold text-rose-900">Vị Thứ</th>
 
                   <th class="p-2 text-center border-r border-slate-100 bg-slate-100/50 font-bold">Tổng</th>
-                  <th class="p-2 text-center border-r border-slate-200 bg-slate-100 font-bold">Vị Thứ</th>
+                  <th class="p-2 text-center border-r border-slate-200 bg-slate-100 font-bold">TT</th>
 
                   <th class="p-2 text-center border-r border-slate-100 bg-emerald-100/80 font-black text-emerald-950 text-xs">TB Chung</th>
                   <th class="p-2 text-center border-r border-slate-100 bg-emerald-50 text-emerald-900 font-extrabold">Xếp Loại</th>
-                  <th class="p-2 text-center bg-emerald-100 font-black text-emerald-950 text-xs">Hạng Đợt</th>
+                  <th class="p-2 text-center bg-emerald-100 font-black text-emerald-950 text-xs">Vị Thứ</th>
                 </tr>
               </thead>
               <tbody id="period-emulation-table-body">
@@ -2860,11 +2883,11 @@
 
   <!-- Load Scripts in order -->
   <!-- 1. Initial fallback database (1,226 students & 33 rules & Weeks 1-12) -->
-  <script src="data_initial.js?v=2.4.0"></script>
+  <script src="data_initial.js?v=2.4.1"></script>
   <!-- 2. Gemini AI service -->
   <script src="gemini-service.js?v=2.4.0"></script>
   <!-- 3. Main Application Logic -->
-  <script src="app.js?v=2.4.0"></script>
+  <script src="app.js?v=2.4.1"></script>
 
   <!-- ================================================================ -->
   </body>
