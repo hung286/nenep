@@ -332,18 +332,29 @@ class DisciplineApp {
 
   loadLockedWeeks() {
     const saved = localStorage.getItem('dshs_locked_weeks');
+    let weeks = [];
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.map(x => parseInt(x, 10)).filter(x => !isNaN(x));
+          weeks = parsed.map(x => parseInt(x, 10)).filter(x => !isNaN(x));
         }
       } catch (e) {
         console.error('Lỗi đọc dshs_locked_weeks:', e);
       }
+    } else {
+      weeks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     }
-    // Mặc định các tuần đã kết thúc: 1 đến 6
-    return [1, 2, 3, 4, 5, 6];
+    if (window.DEFAULT_LOCKED_WEEKS) {
+      Object.keys(window.DEFAULT_LOCKED_WEEKS).forEach(w => {
+        const numW = parseInt(w, 10);
+        if (window.DEFAULT_LOCKED_WEEKS[w].locked && !weeks.includes(numW)) {
+          weeks.push(numW);
+        }
+      });
+      weeks.sort((a, b) => a - b);
+    }
+    return weeks;
   }
 
   saveLockedWeeks() {
@@ -536,9 +547,18 @@ class DisciplineApp {
       try {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          if (window.DEFAULT_LOCKED_WEEKS && window.DEFAULT_LOCKED_WEEKS['6']) {
-            if (!parsed['6'] || !parsed['6'].classes) {
-              parsed['6'] = JSON.parse(JSON.stringify(window.DEFAULT_LOCKED_WEEKS['6']));
+          if (window.DEFAULT_LOCKED_WEEKS) {
+            let updated = false;
+            Object.keys(window.DEFAULT_LOCKED_WEEKS).forEach(w => {
+              if (!parsed[w] || !parsed[w].classes || Object.keys(parsed[w].classes).length < 29 || window.DEFAULT_LOCKED_WEEKS[w].locked) {
+                // Check if missing or different from locked template
+                if (!parsed[w] || JSON.stringify(parsed[w].classes) !== JSON.stringify(window.DEFAULT_LOCKED_WEEKS[w].classes)) {
+                  parsed[w] = JSON.parse(JSON.stringify(window.DEFAULT_LOCKED_WEEKS[w]));
+                  updated = true;
+                }
+              }
+            });
+            if (updated) {
               try { localStorage.setItem('dshs_emulation_weeks', JSON.stringify(parsed)); } catch (e) {}
             }
           }
@@ -549,17 +569,12 @@ class DisciplineApp {
       }
     }
 
-    // Nạp dữ liệu Tuần 01 -> 06 mặc định đã niêm phong từ file mẫu
+    // Nạp dữ liệu Tuần 01 -> 12 mặc định đã niêm phong từ file mẫu
     const weeks = {};
     if (window.DEFAULT_LOCKED_WEEKS) {
       Object.keys(window.DEFAULT_LOCKED_WEEKS).forEach(w => {
         weeks[w] = JSON.parse(JSON.stringify(window.DEFAULT_LOCKED_WEEKS[w]));
       });
-    }
-
-    // Khởi tạo Tuần 07 (tuần hiện tại đang mở) nếu chưa có
-    if (!weeks['7']) {
-      weeks['7'] = this.createDefaultWeekData(7);
     }
 
     return weeks;
@@ -3657,7 +3672,10 @@ class DisciplineApp {
       }
 
       // 3. Điểm TB Nền nếp = 15' - Điểm trừ
-      const tbNenNep = diem15 - diemTru;
+      let tbNenNep = diem15 - diemTru;
+      if (isLocked && existing && existing.tbNenNep !== undefined && !existing._forceSyncFromViolations) {
+        tbNenNep = parseFloat(existing.tbNenNep) || tbNenNep;
+      }
 
       // 4. Điểm TB Chung = ((Điểm TB học tập + TB nền nếp) / 2) + Điểm cộng vào TB
       const tbChung = ((diemTbHocTap + tbNenNep) / 2) + bonus;
@@ -3665,12 +3683,16 @@ class DisciplineApp {
       // 5. Xếp loại chuẩn đồng bộ toàn trường:
       // >= 9.9: X sắc | >= 8.5: Giỏi | >= 7.0: Khá | >= 5.0: T.bình | >= 3.5: Yếu | < 3.5: Kém
       let xepLoai = 'Kém';
-      if (tbChung >= 9.9) xepLoai = 'X sắc';
-      else if (tbChung >= 8.5) xepLoai = 'Giỏi';
-      else if (tbChung >= 7.0) xepLoai = 'Khá';
-      else if (tbChung >= 5.0) xepLoai = 'T.bình';
-      else if (tbChung >= 3.5) xepLoai = 'Yếu';
-      else xepLoai = 'Kém';
+      if (isLocked && existing && existing.xepLoai && !existing._forceSyncFromViolations) {
+        xepLoai = existing.xepLoai;
+      } else {
+        if (tbChung >= 9.9) xepLoai = 'X sắc';
+        else if (tbChung >= 8.5) xepLoai = 'Giỏi';
+        else if (tbChung >= 7.0) xepLoai = 'Khá';
+        else if (tbChung >= 5.0) xepLoai = 'T.bình';
+        else if (tbChung >= 3.5) xepLoai = 'Yếu';
+        else xepLoai = 'Kém';
+      }
 
       results.push({
         stt,
